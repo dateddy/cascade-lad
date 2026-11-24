@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - override /dataset: hdfs
+  - override /parser: drain
+  - override /split: random
+  - override /vocab: default
+  - override /model: deeplog
+  - override /baselines: trivial
+
+note: deeplog_hdfs_random

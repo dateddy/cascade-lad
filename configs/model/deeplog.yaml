@@ -1,0 +1,17 @@
+# @package model
+name: deeplog
+decision: threshold  # scored, then thresholded by the threshold policy (never a hard-coded top-g)
+history: 10  # h: previous events the LSTM sees (DeepLog paper)
+top_g: 9  # g: an event is "outside top-g" when its template is not in the g most likely (paper)
+num_layers: 2
+hidden_size: 64
+window_score: min_prob  # min_prob = 1 - min p(actual next key) | count_outside_topg
+device: ${device}
+training:
+  batch_size: 2048
+  eval_batch_size: 8192
+  lr: 0.001
+  max_epochs: 100
+  patience: 5  # epochs without val-loss improvement before stopping
+  min_delta: 0.0  # smallest val-loss drop that counts as improvement
+  resume: false  # true = continue from checkpoints/last.pt

@@ -160,3 +160,23 @@ Why: User 2026-11-21: S5-6 needs exactly one runs.jsonl line and plan wants base
 ## D-a195 · 2026-11-24 · evaluation · feat/stage-5-pca
 Threshold tie handling (and whether POT is usable) is decided after Stage 6, from PCA and DeepLog val-score distributions, as one label-free rule for every method; it is fixed before any full-data test evaluation in Stage 7. No full-HDFS run for POT before then.
 Why: User 2026-11-24: E-420b PCA val has 2 distinct scores, p99 flags 0.26% of val and POT gets n_t=1; choosing the rule after seeing test F1 would break invariant 5.
+
+## D-6db4 · 2026-11-24 · dependencies · feat/stage-6-deeplog
+Add torch from PyPI (uv add torch; CPU wheel on Windows) for DeepLog.
+Why: User 2026-11-24: simplest; no separate index config.
+
+## D-0b2f · 2026-11-24 · detectors · feat/stage-6-deeplog
+DeepLog window score min_prob = 1 - min_i p(e_i | previous h); an <UNK> target has p=0 (score 1.0) and is never in top-g; count_outside_topg is the alternative mode. Closes backlog 'DeepLog session score'.
+Why: User 2026-11-24: matches spec 6; -log p of <UNK> is infinite and would make the threshold policy raise.
+
+## D-01a7 · 2026-11-24 · detectors · feat/stage-6-deeplog
+DeepLog left-pads every session with h <PAD> ids so every event is predicted.
+Why: User 2026-11-24: no session is skipped, so early anomalies in short HDFS sessions are scored (as in deep-loglizer/LogADEmpirical).
+
+## D-36e1 · 2026-11-24 · scope · feat/stage-6-deeplog
+S6-6 full-HDFS DeepLog runs (random and chronological) only run after the user says go.
+Why: User 2026-11-24: OOM risk on full HDFS prepare (backlog G3) and hours of CPU training.
+
+## D-e00e · 2026-11-24 · detectors · feat/stage-6-deeplog
+Detector base gets two optional hooks: attach_run_dir(path) (no-op) and diagnostics(windows) -> dict[str, ndarray] (empty); the pipeline calls them for every detector.
+Why: Plan Stage 6: scores.parquet needs n_outside_topg and n_unk, and the trainer needs run_dir for checkpoints, without changing fit/score signatures.
