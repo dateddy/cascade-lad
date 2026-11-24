@@ -33,7 +33,7 @@ Source IDs point to decisions-archive.md unless they are still in decisions.md.
 ## Stage 4-6: decide at the stage, after explanation (D-cbb3)
 - [x] Unit of evaluation: the group (D-6141). (Stage 5)
 - [x] PCA input: per-group TF-IDF template count vector (D-58a7). (Stage 5)
-- [ ] DeepLog session score (proposed: max over windows of -log p(actual next key)).
+- [x] DeepLog session score: `min_prob` = 1 - min p(actual next key), `<UNK>` = 1.0 (D-0b2f). (Stage 6)
 
 ## Stage 6-7
 - [ ] Contamination ablation flag (train on all train blocks, no label filter); whether to run it stays open; needs the user's yes (invariant 3). (D-bf45)

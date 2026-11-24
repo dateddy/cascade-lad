@@ -143,7 +143,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 **Decisions (Stage 5):** evaluation unit is the group (D-6141); trivial baselines decide by a fixed rule `score > 0.5`, `threshold_method: rule` (D-47fc); PCA input is the TF-IDF count vector, score SPE (D-58a7); POT by method of moments in numpy (D-a3c4); one `ex run` evaluates PCA plus the trivial baselines in one table, baselines under `baselines.<name>` in `metrics.json` (D-d181).
 
 ## Stage 6: DeepLog
-**Files:** `detectors/deeplog.py` (model + continuous score from the probability of the actual next key), `training/trainer.py` (loop, early stopping on val loss, `best.pt` / `last.pt`, `history.csv`, resume), `configs/model/deeplog.yaml` (defaults from the paper: h=10, g=9, 2 layers, 64 units).
+**Files:** `detectors/deeplog.py` (model + continuous score from the probability of the actual next key), `training/trainer.py` (loop, early stopping on val loss, `best.pt` / `last.pt`, `history.csv`, resume), `configs/model/deeplog.yaml` (defaults from the paper: h=10, g=9, 2 layers, 64 units), `detectors/base.py` (optional hooks `attach_run_dir` and `diagnostics`, which feed `n_outside_topg` / `n_unk` to `scores.parquet`).
 
 **Window score:** `deeplog.window_score: min_prob | count_outside_topg`. The binary decision goes through the threshold policy from Stage 5, not a hard-coded top-g, so the later ρ sweep can reuse it.
 
