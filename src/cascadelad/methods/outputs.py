@@ -52,8 +52,13 @@ def scores_frame(
     """One row per val and test window with each method's score and test prediction.
 
     Columns: split, group_id, timestamp, label, then `score_<name>` and `pred_<name>` for each
-    result. `pred_<name>` is empty (<NA>) on val rows, where no decision is made.
+    result. `pred_<name>` is empty (<NA>) on val rows, where no decision is made. A result's
+    diagnostics (e.g. DeepLog's `n_outside_topg`, `n_unk`) follow as columns under their own
+    names; two results providing the same name raise ValueError.
     """
+    diag_names = [name for res in results for name in res.test_diagnostics]
+    if len(diag_names) != len(set(diag_names)):
+        raise ValueError(f"duplicate diagnostic columns: {sorted(diag_names)}")
     parts = []
     for split in SCORED_SPLITS:
         df = splits[split]
@@ -72,10 +77,15 @@ def scores_frame(
             else:
                 part[f"score_{res.name}"] = res.test_scores
                 part[f"pred_{res.name}"] = pd.array(res.test_pred, dtype="Int8")
+        for res in results:
+            diagnostics = res.val_diagnostics if split == "val" else res.test_diagnostics
+            for name, values in diagnostics.items():
+                part[name] = values
         parts.append(part)
     frame = pd.concat(parts, ignore_index=True)
     # Reorder to: base columns, then score_/pred_ pairs in result order.
     ordered = ["split", "group_id", "timestamp", "label"]
     for res in results:
         ordered += [f"score_{res.name}", f"pred_{res.name}"]
+    ordered += diag_names
     return frame[ordered]

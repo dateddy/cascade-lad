@@ -6,7 +6,7 @@ and the test labels are read once, after predictions exist, by `evaluation.repor
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -30,6 +30,8 @@ class MethodResult:
     test_pred: np.ndarray
     infer_ms_per_window: float
     metrics: dict
+    val_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
+    test_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
 
 
 def strip_labels(windows: pd.DataFrame) -> pd.DataFrame:
@@ -63,6 +65,7 @@ def run_detector_only(
     else:
         method, tau = threshold_cfg["method"], compute_threshold(val_scores, threshold_cfg)
     pred = apply_threshold(test_scores, tau)
+    val_diagnostics, test_diagnostics = detector.diagnostics(val), detector.diagnostics(test)
 
     boot = eval_cfg["bootstrap"]
     metrics = evaluate(
@@ -86,4 +89,6 @@ def run_detector_only(
         test_pred=pred,
         infer_ms_per_window=ms_per_item(timer.elapsed_ms, len(test)),
         metrics=metrics,
+        val_diagnostics=val_diagnostics,
+        test_diagnostics=test_diagnostics,
     )

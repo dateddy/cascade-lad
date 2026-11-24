@@ -118,3 +118,19 @@ def test_rule_decision_requires_rule_threshold():
     det = get_detector(cfg, n_features=4)
     with pytest.raises(ValueError, match="rule_threshold"):
         run_detector_only("always_anomaly", det, make_splits(), POLICY, None, EVAL_CFG)
+
+
+class WithDiagnostics(ScoreByPosition):
+    def diagnostics(self, windows):
+        return {"extra": np.full(len(windows), len(windows))}
+
+
+def test_detector_only_collects_diagnostics():
+    res = run_detector_only("d", WithDiagnostics(), make_splits(), POLICY, None, EVAL_CFG)
+    assert res.val_diagnostics["extra"].tolist() == [50] * 50
+    assert res.test_diagnostics["extra"].tolist() == [40] * 40
+
+
+def test_detector_only_diagnostics_default_empty():
+    res = run_detector_only("d", ScoreByPosition(), make_splits(), POLICY, None, EVAL_CFG)
+    assert res.val_diagnostics == {} and res.test_diagnostics == {}
