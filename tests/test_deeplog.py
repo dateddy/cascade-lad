@@ -28,6 +28,7 @@ def cfg(**kw):
         "num_layers": 1,
         "hidden_size": 16,
         "window_score": "min_prob",
+        "end_token": False,
         "device": "cpu",
         "training": training,
     }
@@ -212,3 +213,33 @@ def test_score_before_fit_raises():
 def test_diagnostics_reject_label_column(trained):
     with pytest.raises(ValueError, match="label"):
         trained["min_prob"].diagnostics(windows(CYCLE[:1]).assign(label=[0]))
+
+
+def test_end_token_adds_one_target_per_session():
+    det = DeepLogDetector(cfg(end_token=True), N_FEATURES)
+    stream, positions, session = det._flatten(windows([[2, 3], [], [4]]))
+    assert session.tolist() == [0, 0, 0, 1, 2, 2]
+    x, y = det._batch(stream, positions)
+    assert y.tolist() == [2, 3, det.eos_id, det.eos_id, 4, det.eos_id]
+    assert x[2].tolist() == [PAD_ID, 2, 3]  # end is predicted from the session's last events
+    assert (x < N_FEATURES).all()  # the end marker is never an input
+
+
+def test_end_token_flags_truncated_session():
+    """B-7b9e: a session that stops early scores higher than the full session it was cut from."""
+    torch.manual_seed(0)
+    det = DeepLogDetector(
+        cfg(end_token=True, training={"max_epochs": 40, "batch_size": 16}), N_FEATURES
+    )
+    det.fit(windows(CYCLE), windows(CYCLE[:2]))
+    full, cut = CYCLE[0], CYCLE[0][:2]
+    scores = det.score(windows([full, cut]))
+    assert scores[1] > scores[0]
+    diag = det.diagnostics(windows([full, cut]))
+    assert diag["n_outside_topg"][1] >= 1 and diag["n_unk"][1] == 0
+
+
+def test_without_end_token_truncated_session_looks_normal(trained):
+    full, cut = CYCLE[0], CYCLE[0][:2]
+    diag = trained["min_prob"].diagnostics(windows([full, cut]))
+    assert diag["n_outside_topg"].tolist() == [0, 0]

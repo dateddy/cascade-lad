@@ -180,3 +180,7 @@ Why: User 2026-11-24: OOM risk on full HDFS prepare (backlog G3) and hours of CP
 ## D-e00e · 2026-11-24 · detectors · feat/stage-6-deeplog
 Detector base gets two optional hooks: attach_run_dir(path) (no-op) and diagnostics(windows) -> dict[str, ndarray] (empty); the pipeline calls them for every detector.
 Why: Plan Stage 6: scores.parquet needs n_outside_topg and n_unk, and the trainer needs run_dir for checkpoints, without changing fit/score signatures.
+
+## D-a402 · 2026-11-25 · detectors · feat/stage-6-deeplog
+DeepLog appends an end-of-session target (internal EOS class, output size n_features+1, never an input) after each session's last event when model.end_token is true; default true for session grouping, false for fixed windows (their end is artificial).
+Why: User 2026-11-25, B-7b9e: 612/698 missed random-split anomalies are 2-event truncated sessions; each event is likely, only the early end is anomalous, and without an end target DeepLog cannot see it. Label-free.

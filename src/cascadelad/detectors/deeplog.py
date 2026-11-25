@@ -3,11 +3,13 @@
 Data. A window is one session. Every session is left-padded with h `<PAD>` ids (D-01a7), so each
 event, including the first, is a prediction target. Targets are rows (position, session); the
 (h events -> next event) pairs are cut from one flat stream batch by batch, never all at once.
+With `end_token` (D-a402) each session also gets one end-of-session target after its last event,
+so a session that stops early (a truncated HDFS block) gets a low p(end) where it stops.
 
-Model. One-hot of the vocab id -> LSTM -> Linear over the vocab. The logits of `<PAD>` and
-`<UNK>` are set to -inf, so p(`<UNK>`) = 0 exactly and `<UNK>` is never inside top-g. A target
-that is `<UNK>` cannot be learned (its loss would be infinite): it is left out of the loss and
-counts as a miss in top-1 / top-g accuracy.
+Model. One-hot of the vocab id -> LSTM -> Linear over the vocab (+ the end class). The logits
+of `<PAD>` and `<UNK>` are set to -inf, so p(`<UNK>`) = 0 exactly and `<UNK>` is never inside
+top-g. A target that is `<UNK>` cannot be learned (its loss would be infinite): it is left out of
+the loss and counts as a miss in top-1 / top-g accuracy.
 
 Training. Cross-entropy, Adam, early stopping on val loss only (invariant 4), through
 `training.trainer.Trainer`.
@@ -37,17 +39,17 @@ WINDOW_SCORES = ("min_prob", "count_outside_topg")
 
 
 class _Net(nn.Module):
-    def __init__(self, n_features: int, hidden_size: int, num_layers: int) -> None:
+    def __init__(self, n_features: int, n_classes: int, hidden_size: int, num_layers: int) -> None:
         super().__init__()
         self.n_features = n_features
         self.lstm = nn.LSTM(n_features, hidden_size, num_layers, batch_first=True)
-        self.out = nn.Linear(hidden_size, n_features)
-        blocked = torch.zeros(n_features, dtype=torch.bool)
+        self.out = nn.Linear(hidden_size, n_classes)
+        blocked = torch.zeros(n_classes, dtype=torch.bool)
         blocked[[PAD_ID, UNK_ID]] = True
         self.register_buffer("blocked", blocked)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """x: (batch, h) vocab ids -> (batch, n_features) logits for the next event."""
+        """x: (batch, h) vocab ids -> (batch, n_classes) logits for the next event (or end)."""
         onehot = F.one_hot(x, self.n_features).float()
         hidden, _ = self.lstm(onehot)
         return self.out(hidden[:, -1]).masked_fill(self.blocked, float("-inf"))
@@ -64,13 +66,20 @@ class DeepLogDetector(Detector):
             raise ValueError(f"n_features must exceed {N_SPECIAL} (pad, unk), got {n_features}")
         self.decision = cfg["decision"]
         self.history = cfg["history"]
-        # g is capped at the number of real templates: pad and unk can never be predicted
-        self.top_g = min(cfg["top_g"], n_features - N_SPECIAL)
+        # End-of-session class (D-a402): an output class only, never an input, so it does not
+        # touch the vocab. Its index is n_features, one past the last vocab id.
+        self.end_token = bool(cfg["end_token"])
+        self.eos_id = n_features
+        n_classes = n_features + 1 if self.end_token else n_features
+        # g is capped at the number of predictable classes: pad and unk can never be predicted
+        self.top_g = min(cfg["top_g"], n_classes - N_SPECIAL)
         self.window_score = cfg["window_score"]
         self.train_cfg = cfg["training"]
         self.device = torch.device(cfg["device"])
         self.n_features = n_features
-        self.net = _Net(n_features, cfg["hidden_size"], cfg["num_layers"]).to(self.device)
+        self.net = _Net(n_features, n_classes, cfg["hidden_size"], cfg["num_layers"]).to(
+            self.device
+        )
         self.n_params = sum(p.numel() for p in self.net.parameters())
         self.run_dir: Path | None = None
         self.fit_result_: dict | None = None
@@ -82,17 +91,24 @@ class DeepLogDetector(Detector):
 
     def _flatten(self, windows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return (stream, positions, session): one id stream with h pads before each session;
-        the stream index of every event (= every target); the row of the session it belongs to."""
+        the stream index of every target; the row of the session it belongs to.
+
+        Targets are every event and, with `end_token`, one end-of-session marker after the last
+        event. The marker is only ever a target: the context of any target lies inside its own
+        session block (pads + events), so the marker never reaches the LSTM input.
+        """
         pad = np.full(self.history, PAD_ID, dtype=np.int64)
+        tail = [np.array([self.eos_id], dtype=np.int64)] if self.end_token else []
         stream, positions, session, offset = [], [], [], 0
         for row, ids in enumerate(windows["event_ids"]):
             ids = np.asarray(ids, dtype=np.int64)
             if ids.size and (ids.min() < 0 or ids.max() >= self.n_features):
                 raise ValueError(f"event id outside [0, {self.n_features}) in window {row}")
-            stream += [pad, ids]
-            positions.append(np.arange(offset + self.history, offset + self.history + ids.size))
-            session.append(np.full(ids.size, row))
-            offset += self.history + ids.size
+            n_targets = ids.size + len(tail)
+            stream += [pad, ids, *tail]
+            positions.append(np.arange(offset + self.history, offset + self.history + n_targets))
+            session.append(np.full(n_targets, row))
+            offset += self.history + n_targets
         empty = np.empty(0, dtype=np.int64)
         cat = lambda parts: np.concatenate(parts) if parts else empty  # noqa: E731
         return cat(stream), cat(positions), cat(session)
@@ -172,7 +188,8 @@ class DeepLogDetector(Detector):
         """Per window: (min_prob, n_outside_topg, n_unk) over its events.
 
         min_prob is the smallest p(actual next event | previous h); an `<UNK>` event has p = 0
-        and is always outside top-g (D-0b2f). An empty window has min_prob 1 and counts 0.
+        and is always outside top-g (D-0b2f). An empty window has min_prob 1 and counts 0 without
+        `end_token`; with it, its only target is the end marker.
         """
         if self.fit_result_ is None:
             raise RuntimeError("DeepLogDetector.score called before fit")

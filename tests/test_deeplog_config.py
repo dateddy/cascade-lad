@@ -13,6 +13,7 @@ def test_deeplog_config_composes(experiment):
         cfg = compose(config_name="config", overrides=[f"experiment={experiment}", "run_name=t"])
     assert cfg.model.name == "deeplog"
     assert cfg.model.window_score in WINDOW_SCORES
+    assert cfg.model.end_token is True  # HDFS sessions (D-a402)
     assert (cfg.model.history, cfg.model.top_g) == (10, 9)
     assert (cfg.model.num_layers, cfg.model.hidden_size) == (2, 64)
     assert cfg.model.device == cfg.device
