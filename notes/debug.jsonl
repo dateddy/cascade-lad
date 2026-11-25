@@ -4,3 +4,4 @@
 {"ts": "2026-11-25T18:05:29", "id": "B-7b9e", "event": "hypo", "text": "Threshold too strict vs top-g rule: missed anomalies have events outside top-g", "result": "rejected"}
 {"ts": "2026-11-25T18:05:29", "id": "B-7b9e", "event": "hypo", "text": "Missed anomalies are truncated sessions: every event is likely, the anomaly is the missing tail, and DeepLog has no end-of-session target", "result": "confirmed"}
 {"ts": "2026-11-25T18:07:24", "id": "B-7b9e", "event": "hypo", "text": "Fix: predict an end-of-session target so truncated sessions get a low p(EOS)", "result": null}
+{"ts": "2026-11-25T23:22:28", "id": "B-7b9e", "event": "close", "cause": "DeepLog had no end-of-session target, so 2-event truncated HDFS sessions looked normal (612/698 FN)", "fix": "ace441a: end_token class; random FN 698->10 (E-5bce), chrono FN 0 (E-d60e)"}
