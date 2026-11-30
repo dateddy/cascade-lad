@@ -196,3 +196,7 @@ Why: User 2026-11-30 asked for the spec diff after settling option (b); the chan
 ## D-0d0e · 2026-11-30 · evaluation · feat/stage-6-deeplog
 Reproduction check evidence lives in docs/deeplog_reproduction.md (g sweep script inline, 4 runs, parquet sanity check); it replaces docs/hdfs_setup_comparison.md. No library code for it (plan steps 8-9 dropped). S6-6 met: 0.910 vs 0.908.
 Why: User 2026-11-30: a one-off diagnostic that reads test labels should not grow src/ or scripts/.
+
+## D-6a05 · 2026-11-30 · scope · feat/stage-6-deeplog
+docs/hdfs_setup_comparison.md: deleted on the Stage 6 branch, replaced by docs/deeplog_reproduction.md (S6-6 evidence, D-0d0e).
+Why: User 2026-11-30 asked to drop the old file and replace it with the reproduction doc.
