@@ -46,7 +46,7 @@ Source IDs point to decisions-archive.md unless they are still in decisions.md.
 - [ ] docs/plan.md S2-5 says the key holds the "split boundary"; the code keys the fit mask (stricter). Reword.
 - [ ] Purge drops 85 of 219 val blocks on HDFS_2k; check the purge rate on full HDFS.
 - [ ] Guard: `grouping.mode: fixed` with a `label_granularity: "group"` loader gives meaningless window labels.
-- [ ] docs/hdfs_setup_comparison.md "chọn g trên val": say it reads no labels (D-cbb3).
+- [x] docs/hdfs_setup_comparison.md "chọn g trên val": file replaced by docs/deeplog_reproduction.md, which states g = 9 and the label-free threshold (D-0a1b).
 
 ## Spec items with no stage yet
 - [ ] HDFS run with sequences deduplicated between train and test (spec 5.3).

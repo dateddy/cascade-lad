@@ -192,3 +192,7 @@ Why: User 2026-11-30, option (b): 0.908 is label-tuned (g picked on test); same 
 ## D-19b8 · 2026-11-30 · scope · feat/stage-6-deeplog
 docs/spec.md: edited on the Stage 6 branch to record D-0a1b (reproduction check, K1 not triggered), the results layout, stage-1/stage-2 controls and the end-of-session target.
 Why: User 2026-11-30 asked for the spec diff after settling option (b); the changes follow from S6-6.
+
+## D-0d0e · 2026-11-30 · evaluation · feat/stage-6-deeplog
+Reproduction check evidence lives in docs/deeplog_reproduction.md (g sweep script inline, 4 runs, parquet sanity check); it replaces docs/hdfs_setup_comparison.md. No library code for it (plan steps 8-9 dropped). S6-6 met: 0.910 vs 0.908.
+Why: User 2026-11-30: a one-off diagnostic that reads test labels should not grow src/ or scripts/.
