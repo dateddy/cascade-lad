@@ -79,3 +79,9 @@ def test_rejects_duplicate_group_id():
 def test_score_wrong_shape_raises():
     with pytest.raises(ValueError, match="shape"):
         WrongShapeDetector().score(make_windows())
+
+
+def test_base_hooks_default_to_noop(tmp_path):
+    det = LengthDetector()
+    det.attach_run_dir(tmp_path)  # accepted, does nothing
+    assert det.diagnostics(make_windows()) == {}

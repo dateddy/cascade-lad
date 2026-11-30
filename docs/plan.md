@@ -143,7 +143,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 **Decisions (Stage 5):** evaluation unit is the group (D-6141); trivial baselines decide by a fixed rule `score > 0.5`, `threshold_method: rule` (D-47fc); PCA input is the TF-IDF count vector, score SPE (D-58a7); POT by method of moments in numpy (D-a3c4); one `ex run` evaluates PCA plus the trivial baselines in one table, baselines under `baselines.<name>` in `metrics.json` (D-d181).
 
 ## Stage 6: DeepLog
-**Files:** `detectors/deeplog.py` (model + continuous score from the probability of the actual next key), `training/trainer.py` (loop, early stopping on val loss, `best.pt` / `last.pt`, `history.csv`, resume), `configs/model/deeplog.yaml` (defaults from the paper: h=10, g=9, 2 layers, 64 units).
+**Files:** `detectors/deeplog.py` (model + continuous score from the probability of the actual next key), `training/trainer.py` (loop, early stopping on val loss, `best.pt` / `last.pt`, `history.csv`, resume), `configs/model/deeplog.yaml` (defaults from the paper: h=10, g=9, 2 layers, 64 units), `detectors/base.py` (optional hooks `attach_run_dir` and `diagnostics`, which feed `n_outside_topg` / `n_unk` to `scores.parquet`).
 
 **Window score:** `deeplog.window_score: min_prob | count_outside_topg`. The binary decision goes through the threshold policy from Stage 5, not a hard-coded top-g, so the later ρ sweep can reuse it.
 
@@ -155,7 +155,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 - **S6-3** Resuming from `last.pt` gives the same next-epoch val loss as an uninterrupted seeded run, within 1e-4.
 - **S6-4** Both `window_score` modes give a higher score to a window with one key replaced by `<UNK>` than to its unmodified copy.
 - **S6-5** `<UNK>` is never inside top-g; `scores.parquet` has `n_outside_topg` and `n_unk`, with `n_unk <= n_outside_topg`.
-- **S6-6** (Recorded check, not a unit test) Full HDFS with `split.mode=random`: F1 within ±0.05 of the published 0.908 (P 0.835, R 0.994; LogLLM table). The chronological result is logged next to it.
+- **S6-6** (Recorded check, not a unit test) Reproduction check (spec Section 4.4, D-0a1b): full HDFS with `split.mode=random`, top-g rule with g chosen by test F1 over g = 2…10 as in LogADEmpirical: F1 within ±0.05 of the published 0.908 (P 0.835, R 0.994; Le & Zhang 2022, Table 4). Diagnostic only, never in `results/` tables. The label-free result (default threshold) and the chronological result are logged next to it.
 - Val top-g accuracy on normal sequences is close to what the DeepLog paper reports.
 - The user has reviewed the model and scoring code line by line.
 

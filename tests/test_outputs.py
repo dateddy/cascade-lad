@@ -2,6 +2,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from cascadelad.methods.detector_only import MethodResult
 from cascadelad.methods.outputs import metrics_json, scores_frame
@@ -91,3 +92,29 @@ def test_scores_frame_writes_parquet(tmp_path):
     back = pd.read_parquet(path)
     assert back["pred_pca"].isna().sum() == 3
     assert len(back) == 7
+
+
+def with_diagnostics(res: MethodResult, n_val=3, n_test=4, **extra) -> MethodResult:
+    res.val_diagnostics = {"n_outside_topg": np.arange(n_val), "n_unk": np.zeros(n_val, dtype=int)}
+    res.test_diagnostics = {
+        "n_outside_topg": np.arange(n_test) + 10,
+        "n_unk": np.arange(n_test),
+        **extra,
+    }
+    return res
+
+
+def test_scores_frame_adds_diagnostic_columns():
+    frame = scores_frame([with_diagnostics(result("deeplog"))], splits())
+    assert list(frame.columns)[-2:] == ["n_outside_topg", "n_unk"]
+    assert frame["n_outside_topg"].tolist() == [0, 1, 2, 10, 11, 12, 13]
+    assert frame["n_unk"].tolist() == [0, 0, 0, 0, 1, 2, 3]
+
+
+def test_scores_frame_without_diagnostics_has_no_extra_columns():
+    assert "n_unk" not in scores_frame([result("pca")], splits()).columns
+
+
+def test_scores_frame_duplicate_diagnostic_raises():
+    with pytest.raises(ValueError, match="duplicate diagnostic"):
+        scores_frame([with_diagnostics(result("a")), with_diagnostics(result("b"))], splits())

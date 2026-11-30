@@ -10,6 +10,7 @@ strips them. The base class enforces this on every subclass (see `__init_subclas
 
 import functools
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -39,6 +40,16 @@ class Detector(ABC):
         Higher = more anomalous. Never threshold here: thresholding (incl. top-g) is applied
         after scoring.
         """
+
+    def attach_run_dir(self, run_dir: Path) -> None:  # noqa: B027  (optional hook, no-op)
+        """Tell the detector where this run writes files (e.g. checkpoints). Default: ignore."""
+
+    def diagnostics(self, windows: pd.DataFrame) -> dict[str, np.ndarray]:
+        """Extra per-window columns for scores.parquet, aligned with `windows` rows.
+
+        Default: none. Like `score`, it reads no labels.
+        """
+        return {}
 
     @staticmethod
     def check_windows(windows: pd.DataFrame) -> None:

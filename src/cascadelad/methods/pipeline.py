@@ -30,6 +30,8 @@ def describe_policy(threshold_cfg: Mapping) -> str:
 
 def describe_detector(detector: Detector) -> str:
     """What the detector learned, for the [model] log section."""
+    if hasattr(detector, "n_params"):
+        return f"{detector.n_params} parameters"
     if hasattr(detector, "n_components_"):
         return f"{detector.n_components_} components"
     if hasattr(detector, "seen"):
@@ -60,6 +62,23 @@ def run_pipeline(
     detectors[primary] = get_detector(cfg["model"], n_features)
     rules[primary] = None
 
+    for det in detectors.values():
+        det.attach_run_dir(run_dir)
+
+    # [model] comes before training so the per-epoch lines that follow match the log order.
+    log_section(
+        logger,
+        "model",
+        {
+            "n_features": n_features,
+            **{
+                name: f"{det.n_params} parameters"
+                for name, det in detectors.items()
+                if hasattr(det, "n_params")
+            },
+        },
+    )
+
     results: dict[str, MethodResult] = {
         name: run_detector_only(name, det, splits, policy, rules[name], cfg["evaluation"])
         for name, det in detectors.items()
@@ -67,10 +86,9 @@ def run_pipeline(
 
     log_section(
         logger,
-        "model",
+        "fit",
         {
             **{f"{name}": describe_detector(det) for name, det in detectors.items()},
-            "n_features": n_features,
             **{
                 f"{name} threshold": f"{res.threshold:.6g} ({res.threshold_method}, "
                 f"val flag rate {res.val_flag_rate:.4f})"

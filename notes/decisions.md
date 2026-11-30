@@ -160,3 +160,43 @@ Why: User 2026-11-21: S5-6 needs exactly one runs.jsonl line and plan wants base
 ## D-a195 · 2026-11-24 · evaluation · feat/stage-5-pca
 Threshold tie handling (and whether POT is usable) is decided after Stage 6, from PCA and DeepLog val-score distributions, as one label-free rule for every method; it is fixed before any full-data test evaluation in Stage 7. No full-HDFS run for POT before then.
 Why: User 2026-11-24: E-420b PCA val has 2 distinct scores, p99 flags 0.26% of val and POT gets n_t=1; choosing the rule after seeing test F1 would break invariant 5.
+
+## D-6db4 · 2026-11-24 · dependencies · feat/stage-6-deeplog
+Add torch from PyPI (uv add torch; CPU wheel on Windows) for DeepLog.
+Why: User 2026-11-24: simplest; no separate index config.
+
+## D-0b2f · 2026-11-24 · detectors · feat/stage-6-deeplog
+DeepLog window score min_prob = 1 - min_i p(e_i | previous h); an <UNK> target has p=0 (score 1.0) and is never in top-g; count_outside_topg is the alternative mode. Closes backlog 'DeepLog session score'.
+Why: User 2026-11-24: matches spec 6; -log p of <UNK> is infinite and would make the threshold policy raise.
+
+## D-01a7 · 2026-11-24 · detectors · feat/stage-6-deeplog
+DeepLog left-pads every session with h <PAD> ids so every event is predicted.
+Why: User 2026-11-24: no session is skipped, so early anomalies in short HDFS sessions are scored (as in deep-loglizer/LogADEmpirical).
+
+## D-36e1 · 2026-11-24 · scope · feat/stage-6-deeplog
+S6-6 full-HDFS DeepLog runs (random and chronological) only run after the user says go.
+Why: User 2026-11-24: OOM risk on full HDFS prepare (backlog G3) and hours of CPU training.
+
+## D-e00e · 2026-11-24 · detectors · feat/stage-6-deeplog
+Detector base gets two optional hooks: attach_run_dir(path) (no-op) and diagnostics(windows) -> dict[str, ndarray] (empty); the pipeline calls them for every detector.
+Why: Plan Stage 6: scores.parquet needs n_outside_topg and n_unk, and the trainer needs run_dir for checkpoints, without changing fit/score signatures.
+
+## D-a402 · 2026-11-25 · detectors · feat/stage-6-deeplog
+DeepLog appends an end-of-session target (internal EOS class, output size n_features+1, never an input) after each session's last event when model.end_token is true; default true for session grouping, false for fixed windows (their end is artificial).
+Why: User 2026-11-25, B-7b9e: 612/698 missed random-split anomalies are 2-event truncated sessions; each event is likely, only the early end is anomalous, and without an end target DeepLog cannot see it. Label-free.
+
+## D-0a1b · 2026-11-30 · evaluation · feat/stage-6-deeplog
+S6-6 = reproduction check under the reference protocol: HDFS random split, top-g rule, g chosen by test F1 (as LogADEmpirical). Pass if F1 within +-0.05 of 0.908 (Le & Zhang 2022, Table 4). Diagnostic only (appendix). The label-free p99 result goes in the reference-protocol table with a note. K1 not triggered: 0.910 at g=6.
+Why: User 2026-11-30, option (b): 0.908 is label-tuned (g picked on test); same protocol gives 0.910, so the code is right.
+
+## D-19b8 · 2026-11-30 · scope · feat/stage-6-deeplog
+docs/spec.md: edited on the Stage 6 branch to record D-0a1b (reproduction check, K1 not triggered), the results layout, stage-1/stage-2 controls and the end-of-session target.
+Why: User 2026-11-30 asked for the spec diff after settling option (b); the changes follow from S6-6.
+
+## D-0d0e · 2026-11-30 · evaluation · feat/stage-6-deeplog
+Reproduction check evidence lives in docs/deeplog_reproduction.md (g sweep script inline, 4 runs, parquet sanity check); it replaces docs/hdfs_setup_comparison.md. No library code for it (plan steps 8-9 dropped). S6-6 met: 0.910 vs 0.908.
+Why: User 2026-11-30: a one-off diagnostic that reads test labels should not grow src/ or scripts/.
+
+## D-6a05 · 2026-11-30 · scope · feat/stage-6-deeplog
+docs/hdfs_setup_comparison.md: deleted on the Stage 6 branch, replaced by docs/deeplog_reproduction.md (S6-6 evidence, D-0d0e).
+Why: User 2026-11-30 asked to drop the old file and replace it with the reproduction doc.
