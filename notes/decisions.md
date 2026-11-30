@@ -184,3 +184,11 @@ Why: Plan Stage 6: scores.parquet needs n_outside_topg and n_unk, and the traine
 ## D-a402 · 2026-11-25 · detectors · feat/stage-6-deeplog
 DeepLog appends an end-of-session target (internal EOS class, output size n_features+1, never an input) after each session's last event when model.end_token is true; default true for session grouping, false for fixed windows (their end is artificial).
 Why: User 2026-11-25, B-7b9e: 612/698 missed random-split anomalies are 2-event truncated sessions; each event is likely, only the early end is anomalous, and without an end target DeepLog cannot see it. Label-free.
+
+## D-0a1b · 2026-11-30 · evaluation · feat/stage-6-deeplog
+S6-6 = reproduction check under the reference protocol: HDFS random split, top-g rule, g chosen by test F1 (as LogADEmpirical). Pass if F1 within +-0.05 of 0.908 (Le & Zhang 2022, Table 4). Diagnostic only (appendix). The label-free p99 result goes in the reference-protocol table with a note. K1 not triggered: 0.910 at g=6.
+Why: User 2026-11-30, option (b): 0.908 is label-tuned (g picked on test); same protocol gives 0.910, so the code is right.
+
+## D-19b8 · 2026-11-30 · scope · feat/stage-6-deeplog
+docs/spec.md: edited on the Stage 6 branch to record D-0a1b (reproduction check, K1 not triggered), the results layout, stage-1/stage-2 controls and the end-of-session target.
+Why: User 2026-11-30 asked for the spec diff after settling option (b); the changes follow from S6-6.

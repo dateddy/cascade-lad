@@ -204,18 +204,23 @@ Point-adjusted F1 is not used: it lets random scores outperform real detectors [
 | Trivial | Always-anomaly | Run | Shows what "flag everything" scores |
 | Trivial | Unseen-sequence (anomalous if the template sequence never occurs in training) | Run | Shows how much of a benchmark is solved by novelty alone |
 | Normal-only detectors | PCA [Xu et al., 2009] | Run | Classical baseline |
-| Normal-only detectors | DeepLog [Du et al., 2017] | Run | Stage-1 detector on its own (detector-only) |
+| Normal-only detectors | DeepLog [Du et al., 2017] | Run | Stage-1 detector on its own (detector-only): the same model, score and threshold as stage 1 of the cascade |
 | LLM-only | Our verifier at ρ = 100% | Run | Upper end of the cost curve |
 | LLM-only | LogPrompt [Liu et al., 2023] | Run under our protocol, if time allows | Published zero-shot LLM method |
 | Training-free retrieval | RAPID [No et al., 2023] | Reported (BGL F1 0.548 [Guan et al., 2025]), or run with a label-free threshold | Strongest method without anomaly labels |
 | Supervised (reference) | LogRobust, NeuralLog, LogLLM | Reported [Guan et al., 2025] | Upper bound when labels are available |
+| Stage-2 control | Retrieval-only verifier at the same ρ: a flagged sequence is cleared if its nearest normal training sequence (Section 6.4) is closer than a distance threshold set on validation without labels | Run | Separates what the LLM adds from plain similarity to normal logs |
+| Stage-2 control | Random flagging: the LLM verifies a random ρ% of sequences instead of the top-ρ% by score | Run, at ρ = 10% and 20% | Shows whether the detector's ranking matters |
+| Stage-1 control | Cascade with PCA as stage 1 | Run if time allows | Shows the cascade is not tied to DeepLog |
 
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL and Thunderbird with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
+- A note states when the published number set its threshold with test labels. LogADEmpirical, the code behind Le & Zhang (2022), picks DeepLog's g by F1 on the test set (`find_best_threshold`), so its HDFS F1 of 0.908 is a label-tuned upper bound.
 
 ### 4.4 Protocol details
 
+- **Reproduction check.** Our DeepLog is checked once against the published HDFS number under the reference protocol: random split, top-g rule, g chosen by test F1 over g = 2…10, as LogADEmpirical does. It passes if F1 is within ±0.05 of 0.908 [Le & Zhang, 2022, Table 4]. Because g reads test labels, this number is a diagnostic: it appears only in an appendix, never in a results table (D-0a1b).
 - **Thresholds.** Detector-only is reported at the default threshold (99th percentile of validation scores) and across the ρ grid. No threshold reads validation or test labels.
 - **ρ grid.** 1, 2, 5, 10, 15, 20, 30, 50 and 100%.
 - **Retrieval.** k = 0 (zero-shot), 1, 3 and 5.
@@ -237,6 +242,8 @@ Rules for reported numbers:
 | LLM size | 2–3 open-weight models of different sizes | Is a small model enough? | RQ2 |
 | Parser | Drain `stream` / Drain `train` | How sensitive is stage 1 to how the parser is fitted? | RQ4 |
 | Training data | A2 (filtered) / A2′ (unfiltered) | Does the method work with no labels at all? | All |
+| Stage-1 changes to DeepLog | End-of-session target on / off × flag-rate threshold / top-g rule (g = 9) | How much do our changes to the original DeepLog matter? | RQ1 |
+| Stage-2 controls | LLM / retrieval-only verifier / random flagging (Section 4.3) | Does the gain come from the LLM and from the detector's ranking? | RQ1, RQ3 |
 
 ### 4.6 Success criteria
 
@@ -253,6 +260,21 @@ If either condition fails, the result is reported as a negative finding with an 
 - Every table states the dataset, split, seeds and threshold method.
 - Percentages are always shown next to counts.
 - Thunderbird results carry confidence intervals and are not used for the main conclusions.
+
+**Results layout.** Each item is one table or figure in `results/`, per dataset unless noted:
+
+| ID | Content | Protocol | Answers |
+|---|---|---|---|
+| A | Trivial baselines, PCA, DeepLog (= detector-only), LLM-only, cascade; plus stage-1 false positives removed and true anomalies lost | Ours: chronological split, label-free threshold, 3 seeds | RQ1 |
+| A-fig | F1 versus cost as ρ varies: detector-only, cascade, LLM-only at ρ = 100% | Ours | RQ2 |
+| B | Reported numbers next to our runs under the same protocol (HDFS: random split; BGL: chronological 80/20, 100-line windows) | Reference | Comparability |
+| C | Stage-1 ablations: end-of-session target × decision rule, parser, A2′ | Ours | RQ1, RQ4 |
+| D | Stage-2 controls and LLM ablations (Section 4.5) | Ours | RQ1–RQ3 |
+| E | Retrieved context k = 0, 1, 3, 5 | Ours | RQ3 |
+| F | Known-template versus new-template windows; F1 versus injection rate | Ours | RQ4 |
+| App. | Reproduction check (Section 4.4) | Reference, g tuned on test labels | Implementation check |
+
+On BGL the reference protocol matches ours, so table B adds only the reported rows to table A.
 
 ## 5. Data
 
@@ -310,6 +332,7 @@ The method is a two-stage cascade: DeepLog scores every sequence, a cheap filter
 
 - **Model:** DeepLog [Du et al., 2017]: a 2-layer LSTM with 64 units that predicts the next template id from the previous h = 10. Defaults follow the original paper (g = 9).
 - **Sequence score:** the score of a sequence is 1 − min p(eᵢ | previous h events) over its positions, so one very unlikely event is enough to raise it (`window_score=min_prob`). The count of events outside the top-g predictions (`count_outside_topg`) is kept as an alternative. A template unseen in training (`<UNK>`) has probability 0 and always counts as outside the top-g.
+- **End of session:** for session-grouped data (HDFS) the model also predicts an end-of-session class after the last event, so a session that stops early gets a low p(end) (D-a402). It is off for fixed windows, whose end is arbitrary.
 - **Threshold:** the flag-rate quantile on validation scores (Section 3.5), never a fixed top-g rule.
 
 Why:
@@ -317,6 +340,7 @@ Why:
 - **DeepLog rather than PCA.** PCA uses event counts and ignores order, so it cannot see missing or reordered events. PCA remains a baseline.
 - **A continuous score rather than the original top-g yes/no rule.** The cascade needs to rank sequences to send exactly the top ρ% to the LLM, and the yes/no rule gives no ranking.
 - **A flag-rate threshold rather than one tuned for F1.** Tuning for F1 needs labels. A flag rate also fixes the LLM cost in advance.
+- **An end-of-session target, which the original DeepLog lacks.** Without it, 612 of DeepLog's 698 missed HDFS anomalies (random split) were sessions cut off after two events, which look normal event by event; with it, misses fell to 10 (B-7b9e). LogADEmpirical catches these sessions by accident: it pads only sessions shorter than h + 1, so their padded context never occurs in normal training.
 
 ### 6.2 Filter and cache
 
@@ -501,7 +525,7 @@ The largest risk is that the LLM does not remove enough false positives, because
 | R2 | The LLM removes true anomalies, so recall falls more than precision rises | True positives lost exceed false positives removed (minimum bar, Section 4.6) | Add an "uncertain" verdict mapped to anomalous; keep reasoning before the verdict | Report the trade-off curve; recommend the cascade only at the ρ values where the bar holds |
 | R3 | Prompts are too long or the LLM is too slow | Prompt-length measurement on BGL before choosing the model (Section 6.3); latency per sequence | Collapse repeated lines; cache; lower ρ; send only lines around the detector's least likely events | Smaller model; k ≤ 3; LLM-only on a sample only |
 | R4 | Not enough GPU memory or time | The chosen model does not fit or runs below about 1 sequence per second | 4-bit quantization; a 7B model; batching | Drop the largest model from the size ablation |
-| R5 | DeepLog does not reproduce the reference numbers | Stage 6–7 results outside the ranges in `plan.md` | Compare with deep-loglizer and LogADEmpirical under the same split | Use the LogADEmpirical implementation as stage 1 and document the gap |
+| R5 | DeepLog does not reproduce the reference numbers | The reproduction check (Section 4.4) fails | Compare with deep-loglizer and LogADEmpirical under the same split | Use the LogADEmpirical implementation as stage 1 and document the gap |
 | R6 | Novelty alone solves most of BGL | The unseen-sequence baseline reaches an F1 close to DeepLog or higher | Report results separately for windows with only known templates; give more weight to RQ4 | Reframe the contribution around cost and verified explanations |
 | R7 | The LLM has seen the datasets in pre-training | High exact-match rate in the contamination check (Section 4.4) | Rename identifiers and perturb parameter values, then re-run a subset | Report as a threat to validity with the measured rate |
 | R8 | The LLM is not deterministic at temperature 0 | Label agreement below 95% on the repeated 500-sequence subset | Majority vote over 3 runs for disagreeing sequences | Report agreement and the F1 range across runs |
@@ -551,7 +575,7 @@ Work runs in five milestones from November 2026 to March 2027, ahead of the defe
 | Milestone | Target date | Deliverables | Done when |
 |---|---|---|---|
 | M0. Data pipeline | Done (2026-11-10) | Plan stages 0–3 merged | Leakage tests pass; follow-up branch `fix/stage-1-3-protocol` merged before Stage 5 |
-| M1. Baselines | 2026-11-30 | Plan stages 4–7: trivial baselines, PCA and DeepLog on HDFS and BGL, 3 seeds; Thunderbird if time allows | Baseline table in `results/tables/`; DeepLog within the reference ranges; hypothesis thresholds (Section 4.6) fixed in the decision log |
+| M1. Baselines | 2026-11-30 | Plan stages 4–7: trivial baselines, PCA and DeepLog on HDFS and BGL, 3 seeds; Thunderbird if time allows | Baseline table in `results/tables/`; DeepLog passes the reproduction check (Section 4.4); hypothesis thresholds (Section 4.6) fixed in the decision log |
 | M2. Verifier | 2026-12-31 | Prompt-length measurement; LLM chosen; prompt frozen; LLM-only on BGL test and the HDFS sample; contamination and determinism checks; first cascade run on BGL at ρ = 10% and 20% | LLM-only and first cascade results logged with cost figures |
 | M3. Cascade (RQ1, RQ2) | 2027-01-31 | Filter and cache; full ρ sweep on HDFS and BGL; stage-2 and cost metrics; input and reasoning ablations | RQ1 and RQ2 tables and F1-versus-cost curves; minimum bar checked |
 | M4. Context and robustness (RQ3, RQ4) | 2027-02-28 | Retrieval with k = 1, 3, 5; RQ4 natural-evolution split and injection; parser, A2′ and LLM-size ablations; Thunderbird runs if not done | RQ3 and RQ4 tables; all ablation rows filled |
@@ -564,7 +588,7 @@ Rough compute check for M2: at 1 sequence per second, LLM-only takes about 2.6 h
 
 | ID | Date | Condition | Decision |
 |---|---|---|---|
-| K1 | 2026-11-30 | DeepLog is still outside the reference ranges | Switch stage 1 to the LogADEmpirical implementation (R5), allow at most one extra week, document the gap |
+| K1 | 2026-11-30 | DeepLog is still outside the reference ranges | Switch stage 1 to the LogADEmpirical implementation (R5), allow at most one extra week, document the gap. **Not triggered** (2026-11-30): reproduction check F1 0.910 versus 0.908 (D-0a1b) |
 | K2 | 2026-12-15 | No candidate LLM fits the available GPU at about 1 sequence per second or faster | Use the smallest candidate with 4-bit quantization; run LLM-only on samples only (R3, R4) |
 | K3 | 2027-01-15 | On BGL at ρ = 10% and 20%, the cascade removes fewer stage-1 false positives than it loses true positives, after trying the frozen prompt, the "uncertain" verdict and retrieval with k = 1 | Stop improving the method; follow the negative-result path in Section 9.2 and use the remaining time for analysis, RQ2 curves and the error study |
 | K4 | 2027-02-28 | M4 is not complete | Apply the reductions in Section 8.4, in order, until it fits |
