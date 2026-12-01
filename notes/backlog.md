@@ -4,6 +4,8 @@ Work that is decided or proposed but not built (D-4a1e). Tick a box when it is d
 commit; do not add a decision for that. A new rule found while doing an item goes to decisions.md.
 Source IDs point to decisions-archive.md unless they are still in decisions.md.
 
+Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
+
 ## Before Stage 5
 - [x] Merge `fix/stage-1-3-protocol` into `main`. (e8837b7)
 - [x] `load_split(dir, name)` in `src/cascadelad/data/`: reads a processed parquet and turns `event_ids` into `list[int]`, with a test; every consumer of processed data uses it. Detector contract stays `list[int]`. (D-c9f0: `read_parquet` returns numpy arrays, `arr + [0, 0]` adds instead of padding.) (12b2bb5)
@@ -17,18 +19,13 @@ Source IDs point to decisions-archive.md unless they are still in decisions.md.
 
 ## G2: shared hash and atomic cache-write helpers (D-d7e1)
 - [ ] After zip extraction write `data/raw/<ds>/.manifest.json` (size + md5 per file); on "already present" check sizes; a missing manifest means an unfinished extraction: raise. (D-c333)
-- [ ] A9, C: definitions are not in the repo (they were only in a chat). Re-audit or drop.
 
 ## G3: max_lines path (D-d7e1)
 - [x] `max_lines` null by default, dev slice config, `[data]` prints it. (0695b41, D-7e94)
 - [x] Write `data.max_lines` to `metrics.json` (when `metrics.json` exists, Stage 4/5). (D-346d) (e6796cc)
 - [ ] Stage 7 aggregation script rejects runs with `max_lines != null`. (D-346d)
-- [ ] Loader test with `max_lines: None` reading every fixture line. (D-cd49)
-- [ ] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49)
-- [ ] B6: definition not in the repo. Re-audit or drop.
-
-## G4, G5, G6 (D-d7e1): do with the stage that touches those files
-- [ ] G4 run setup: A7, A8, B2, B3. G5 splitting: B4, D7. G6 Drain config: B5, D8, D9. Definitions are not in the repo. Re-audit or drop.
+- [x] Loader test with `max_lines: None` reading every fixture line. (D-cd49) (5601dd9)
+- [ ] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory still not measured.
 
 ## Stage 4-6: decide at the stage, after explanation (D-cbb3)
 - [x] Unit of evaluation: the group (D-6141). (Stage 5)
@@ -36,18 +33,16 @@ Source IDs point to decisions-archive.md unless they are still in decisions.md.
 - [x] DeepLog session score: `min_prob` = 1 - min p(actual next key), `<UNK>` = 1.0 (D-0b2f). (Stage 6)
 
 ## Stage 6-7
-- [ ] Contamination ablation flag (train on all train blocks, no label filter); whether to run it stays open; needs the user's yes (invariant 3). (D-bf45)
+- [x] Contamination ablation flag (train on all train blocks, no label filter): `split.drop_train_anomalies: false` (D-bf45, D-fb5d). (22b83dd)
+- [ ] Whether to run the contamination ablation stays open; needs the user's yes (invariant 3). (D-bf45)
 - [ ] On full HDFS, correlation between `<UNK>` in a test session and its label; if present report F1 with and without `<UNK>`. RQ4 needs real log evolution (BGL or synthetic changes). (D-149b)
 - [ ] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7.
+- [ ] Stage 7, HDFS: dedup measurement (spec 5.3), reported next to the other metrics, not instead of them: metrics on the test sessions whose event sequence is not in train; splits and thresholds unchanged. Measured 2026-12-01 on full HDFS chrono (no labels read): 97.7% of 115,013 test sessions match a train sequence exactly, 98.5% match a train count vector. Decided (D-8293): every method, count vector, evaluation side. Open: random split too. Report with bootstrap CI (few sessions left).
 - [ ] BGL and Thunderbird loaders (`label_granularity: "line"`, `grouping.mode: fixed`). (D-cfbf)
 - [ ] After Stage 6: choose the threshold tie rule (and POT usability) from PCA + DeepLog val scores only, one rule for all methods, fixed before Stage 7 test evaluation. Evidence: E-420b PCA val 2 distinct scores, p99 val flag 0.26%, POT n_t=1. (D-a195)
 
 ## Small, not blocking (review 2026-11-19)
 - [ ] docs/plan.md S2-5 says the key holds the "split boundary"; the code keys the fit mask (stricter). Reword.
-- [ ] Purge drops 85 of 219 val blocks on HDFS_2k; check the purge rate on full HDFS.
+- [x] Purge drops 85 of 219 val blocks on HDFS_2k; check the purge rate on full HDFS. Full HDFS: val 50.5%, train 11.3% (docs/full_hdfs_prepare.md).
 - [ ] Guard: `grouping.mode: fixed` with a `label_granularity: "group"` loader gives meaningless window labels.
 - [x] docs/hdfs_setup_comparison.md "chọn g trên val": file replaced by docs/deeplog_reproduction.md, which states g = 9 and the label-free threshold (D-0a1b).
-
-## Spec items with no stage yet
-- [ ] HDFS run with sequences deduplicated between train and test (spec 5.3).
-- [ ] Parameter normalization for the LLM cache and retrieval (spec 5.4 item 6).
