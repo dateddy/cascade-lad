@@ -92,6 +92,27 @@ def test_threshold_decision_uses_policy_on_val_scores():
     assert res.test_pred.tolist() == (np.arange(40.0) > res.threshold).astype(int).tolist()
 
 
+def test_rule_baseline_unchanged():
+    det = get_detector({"name": "always_anomaly", "decision": "rule", "rule_threshold": 0.5}, 4)
+    res = run_detector_only("always_anomaly", det, make_splits(), POLICY, 0.5, EVAL_CFG)
+    assert res.threshold_inclusive is False
+    assert res.val_target_flag_rate is None
+
+
+def test_pot_fallback_method_name_recorded():
+    # 50 val scores give one excess over q98 < min_excesses, so POT is invalid and falls back.
+    pot = {
+        "method": "pot",
+        "init_level": 0.98,
+        "risk": 0.001,
+        "min_excesses": 10,
+        "fallback": {"method": "val_percentile", "percentile": 90},
+    }
+    res = run_detector_only("spy", ScoreByPosition(), make_splits(), pot, None, EVAL_CFG)
+    assert res.threshold_method == "val_percentile"
+    assert res.val_target_flag_rate == pytest.approx(0.1)
+
+
 def test_threshold_decision_uses_val_scores_only():
     # Changing the test labels must not move tau or the predictions, only the metrics.
     base = run_detector_only("spy", ScoreByPosition(), make_splits(), POLICY, None, EVAL_CFG)

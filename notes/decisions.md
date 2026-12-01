@@ -208,3 +208,12 @@ Why: User 2026-12-01: their definitions were only in a chat and are not in the r
 ## D-8293 · 2026-12-01 · evaluation · docs/full-hdfs-prepare-stats
 HDFS dedup (spec 5.3) is an extra evaluation view for every method, computed in evaluation/ next to the main test metrics: test sessions whose template count vector is not in train. Models, thresholds, splits unchanged; no labels read. Second table (D-c59c format, bootstrap CI); metrics.json gets test_dedup.*. HDFS only.
 Why: User 2026-12-01: 98.5% of full-HDFS chrono test sessions share a count vector with train; count vector is what PCA sees and how Xu et al. labeled HDFS.
+
+## D-f7a6 · 2026-12-01 · evaluation · feat/threshold-tie-rule
+One tie rule for all methods and threshold policies: tau from the policy on val; compare with '>' or '>=', whichever gives the val flag rate nearer the policy target (ties to '>'); report actual val flag rate. POT only when valid (excesses >= min_excesses, variance > 0): valid for DeepLog, invalid for full-HDFS PCA, which falls back to val_percentile, labeled.
+Why: User 2026-12-01: full-HDFS PCA val has 2 distinct scores (99.34% at max); strict '>' under-flags DeepLog at rho 5%/10%. Chosen from val only, before Stage 7.
+Supersedes: D-a195
+
+## D-85f2 · 2026-12-01 · scope · feat/threshold-tie-rule
+experiments/runs.jsonl: ex appends one line per run; this task's full-HDFS PCA val-score run (E-447d) and 3 failed attempts (E-8ea5, E-40c3, E-b53c) are logged there. Append-only, committed with the branch.
+Why: Plan step 1 (D-f7a6) needed val scores of full-HDFS PCA; tracking-experiments requires every run go through ex.

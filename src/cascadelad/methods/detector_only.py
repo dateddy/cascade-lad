@@ -14,7 +14,7 @@ import pandas as pd
 from cascadelad.detectors.base import WINDOW_COLUMNS, Detector
 from cascadelad.evaluation.cost import Timer, ms_per_item
 from cascadelad.evaluation.report import evaluate
-from cascadelad.evaluation.thresholds import apply_threshold, compute_threshold
+from cascadelad.evaluation.thresholds import apply_threshold, compute_decision
 
 RULE = "rule"
 
@@ -30,6 +30,8 @@ class MethodResult:
     test_pred: np.ndarray
     infer_ms_per_window: float
     metrics: dict
+    threshold_inclusive: bool = False  # True: flag score >= threshold (tie rule, D-f7a6)
+    val_target_flag_rate: float | None = None  # None for the fixed rule: it has no target
     val_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
     test_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
 
@@ -61,10 +63,16 @@ def run_detector_only(
     if detector.decision == RULE:
         if rule_threshold is None:
             raise ValueError(f"{name}: decision 'rule' needs a rule_threshold")
-        method, tau = RULE, float(rule_threshold)
+        method, tau, inclusive, target = RULE, float(rule_threshold), False, None
     else:
-        method, tau = threshold_cfg["method"], compute_threshold(val_scores, threshold_cfg)
-    pred = apply_threshold(test_scores, tau)
+        decision = compute_decision(val_scores, threshold_cfg)
+        method, tau, inclusive, target = (
+            decision.method,
+            decision.tau,
+            decision.inclusive,
+            decision.target,
+        )
+    pred = apply_threshold(test_scores, tau, inclusive=inclusive)
     val_diagnostics, test_diagnostics = detector.diagnostics(val), detector.diagnostics(test)
 
     boot = eval_cfg["bootstrap"]
@@ -83,7 +91,9 @@ def run_detector_only(
         name=name,
         threshold_method=method,
         threshold=tau,
-        val_flag_rate=float(apply_threshold(val_scores, tau).mean()),
+        val_flag_rate=float(apply_threshold(val_scores, tau, inclusive=inclusive).mean()),
+        threshold_inclusive=inclusive,
+        val_target_flag_rate=target,
         val_scores=val_scores,
         test_scores=test_scores,
         test_pred=pred,

@@ -31,7 +31,11 @@ def _method_entry(res: MethodResult) -> dict:
         "threshold_split": (
             THRESHOLD_SPLIT_NONE if res.threshold_method == RULE else THRESHOLD_SPLIT_VAL
         ),
+        "threshold_inclusive": bool(res.threshold_inclusive),
         "val_flag_rate": float(res.val_flag_rate),
+        "val_target_flag_rate": (
+            None if res.val_target_flag_rate is None else float(res.val_target_flag_rate)
+        ),
         "infer_ms_per_window": float(res.infer_ms_per_window),
     }
 
