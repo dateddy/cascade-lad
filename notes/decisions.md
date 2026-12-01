@@ -200,3 +200,11 @@ Why: User 2026-11-30: a one-off diagnostic that reads test labels should not gro
 ## D-6a05 · 2026-11-30 · scope · feat/stage-6-deeplog
 docs/hdfs_setup_comparison.md: deleted on the Stage 6 branch, replaced by docs/deeplog_reproduction.md (S6-6 evidence, D-0d0e).
 Why: User 2026-11-30 asked to drop the old file and replace it with the reproduction doc.
+
+## D-ffc3 · 2026-12-01 · audit-plan · docs/full-hdfs-prepare-stats
+Drop audit items A9, C, B6 and groups G4 (A7, A8, B2, B3), G5 (B4, D7), G6 (B5, D8, D9) from the backlog without re-audit. G1, the G2 manifest (D-c333) and the remaining G3 items stay.
+Why: User 2026-12-01: their definitions were only in a chat and are not in the repo; Stages 1-6 passed, leakage tests are green and full HDFS ran, so a re-audit is not worth it. Any later splitting change still needs line-by-line review.
+
+## D-8293 · 2026-12-01 · evaluation · docs/full-hdfs-prepare-stats
+HDFS dedup (spec 5.3) is an extra evaluation view for every method, computed in evaluation/ next to the main test metrics: test sessions whose template count vector is not in train. Models, thresholds, splits unchanged; no labels read. Second table (D-c59c format, bootstrap CI); metrics.json gets test_dedup.*. HDFS only.
+Why: User 2026-12-01: 98.5% of full-HDFS chrono test sessions share a count vector with train; count vector is what PCA sees and how Xu et al. labeled HDFS.
