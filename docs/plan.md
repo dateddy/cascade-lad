@@ -121,7 +121,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 ## Stage 5: Detector interface + PCA (first number)
 **Files:**
 - Detectors: `detectors/registry.py` (`register_detector`, `get_detector`), `detectors/pca.py`, `detectors/always_anomaly.py`, `detectors/unseen_sequence.py`.
-- Thresholds: `evaluation/thresholds.py` (`val_percentile`, `flag_rate`, `compute_threshold`, `apply_threshold`), `evaluation/pot.py` (registers itself in `thresholds.py`).
+- Thresholds: `evaluation/thresholds.py` (`val_percentile`, `flag_rate`, `compute_threshold`, `compute_decision` with the tie rule D-f7a6, `apply_threshold`), `evaluation/pot.py` (registers itself in `thresholds.py`).
 - Methods: `methods/detector_only.py` (score, then threshold, then evaluate), `methods/outputs.py` (`metrics.json` dict and `scores.parquet` frame), `methods/pipeline.py` (baselines + PCA in one table; writes the run outputs).
 - Configs: `configs/threshold/{val_percentile,flag_rate,pot}.yaml`, `configs/model/pca.yaml`, `configs/baselines/trivial.yaml`, `configs/experiment/baseline_hdfs_pca.yaml`, `configs/experiment/baseline_hdfs_pca_dev.yaml` (100k-line smoke slice).
 - Entry point: `scripts/evaluate.py` (thin: config, `prepare`, `load_split`, `run_pipeline`).

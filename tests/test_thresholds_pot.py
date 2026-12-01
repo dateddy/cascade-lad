@@ -1,9 +1,14 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
+from hydra import compose, initialize_config_dir
 
-from cascadelad.evaluation.thresholds import THRESHOLDS, compute_threshold
+from cascadelad.evaluation.thresholds import THRESHOLDS, compute_decision, compute_threshold
 
 POT = {"method": "pot", "init_level": 0.98, "risk": 0.001, "min_excesses": 10}
+FALLBACK = {"method": "val_percentile", "percentile": 99}
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
 
 def _pot(scores, **over):
@@ -54,3 +59,31 @@ def test_pot_dispatch_via_compute_threshold():
     assert compute_threshold(scores, POT) == THRESHOLDS["pot"](
         scores, init_level=0.98, risk=0.001, min_excesses=10
     )
+
+
+def test_pot_invalid_falls_back_to_fallback():
+    # 980 x 0 + 20 x 1: excesses over q98 are constant, POT raises; the fallback policy is used.
+    scores = np.r_[np.zeros(980), np.ones(20)]
+    d = compute_decision(scores, {**POT, "fallback": FALLBACK})
+    assert d.method == "val_percentile"
+    assert d.target == pytest.approx(0.01)
+
+
+def test_pot_valid_does_not_fall_back():
+    scores = np.random.default_rng(0).exponential(size=10_000)
+    d = compute_decision(scores, {**POT, "fallback": FALLBACK})
+    assert d.method == "pot"
+    assert d.target == 0.001
+
+
+def test_pot_invalid_without_fallback_raises():
+    scores = np.r_[np.zeros(980), np.ones(20)]
+    with pytest.raises(ValueError):
+        compute_decision(scores, POT)
+
+
+def test_pot_config_composes_with_fallback():
+    with initialize_config_dir(version_base="1.3", config_dir=str(CONFIGS)):
+        cfg = compose(config_name="config", overrides=["threshold=pot", "run_name=x"])
+    assert cfg.threshold.method == "pot"
+    assert cfg.threshold.fallback.method == "val_percentile"

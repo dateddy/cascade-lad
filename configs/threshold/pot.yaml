@@ -3,3 +3,6 @@ method: pot
 init_level: 0.98  # quantile of val scores where the tail starts
 risk: 0.001  # target tail probability of the returned threshold
 min_excesses: 10  # fewer excesses over init_level: the GPD fit raises
+fallback:  # policy used when POT is invalid on the val scores (D-f7a6); the run records its name
+  method: val_percentile
+  percentile: 99

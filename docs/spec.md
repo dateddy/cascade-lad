@@ -126,7 +126,7 @@ For every test sequence S:
 ### 3.5 The cascade, formally
 
 1. **Detector.** A lightweight model f, trained on D_tr, gives each sequence an anomaly score s(S) = f(S), higher meaning more anomalous.
-2. **Flagging.** For a target flag rate ρ, the threshold τ_ρ is the (1 − ρ) quantile of s over D_val. A sequence is flagged if s(S) > τ_ρ. The threshold uses scores only, never labels; the flag rate actually reached on D_te is reported.
+2. **Flagging.** For a target flag rate ρ, the threshold τ_ρ is the (1 − ρ) quantile of s over D_val. A sequence is flagged if s(S) > τ_ρ, or s(S) ≥ τ_ρ when that comparison gives the D_val flag rate nearer ρ (an equal distance keeps the strict one); this tie rule is the same for every method and threshold policy (D-f7a6). POT is used only when its fit is valid (at least `min_excesses` excesses and non-zero variance); otherwise the run falls back to `val_percentile` and records that. The threshold and the comparison use scores only, never labels; the flag rate actually reached on D_val and on D_te is reported.
 3. **Filter and cache (optional).** Let n(S) be S with parameter values replaced by type tokens. If n(S) equals a normalized training sequence, S is labeled normal without calling the LLM. If n(S) was already verified, the cached verdict is reused.
 4. **Retrieval (RQ3).** C_k(S) is the set of k training sequences most similar to S (similarity defined in Section 6); k = 0 means zero-shot.
 5. **Verifier.** A frozen LLM g reads the content of S and C_k(S) and returns (v, r, Ev) with verdict v ∈ {0, 1}.

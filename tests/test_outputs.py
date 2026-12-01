@@ -58,6 +58,18 @@ def test_metrics_json_keys():
     assert b["test"]["recall"] == 1.0
 
 
+def test_metrics_entry_has_inclusive_and_target():
+    res = result("pca")
+    res.threshold_inclusive, res.val_target_flag_rate = True, 0.01
+    base = result("always_anomaly", method="rule", tau=0.5)
+    out = metrics_json(res, {"always_anomaly": base}, max_lines=None)
+    assert out["threshold_inclusive"] is True
+    assert out["val_target_flag_rate"] == 0.01
+    assert out["baselines"]["always_anomaly"]["threshold_inclusive"] is False
+    assert out["baselines"]["always_anomaly"]["val_target_flag_rate"] is None
+    json.dumps(out)
+
+
 def test_metrics_json_is_json_serializable():
     out = metrics_json(result("pca"), {}, max_lines=None)
     again = json.loads(json.dumps(out))
