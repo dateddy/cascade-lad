@@ -126,6 +126,27 @@ def test_same_block_twice_in_one_line_gives_one_row(tmp_path):
     assert df["group_id"].tolist() == ["blk_300"]
 
 
+def test_duplicate_block_id_in_labels_raises(tmp_path):
+    cfg = make_cfg(tmp_path)
+    rows = "".join(f"blk_{k},Normal\n" for k in (5, 4, 3, 2))
+    (tmp_path / "anomaly_label.csv").write_text("BlockId,Label\n" + rows + rows, encoding="utf-8")
+    with pytest.raises(
+        ValueError,
+        match=r"4 duplicate block ids in label file, e\.g\. \['blk_2', 'blk_3', 'blk_4'\]",
+    ):
+        get_loader("hdfs", cfg).load()
+
+
+def test_label_outside_label_map_raises(tmp_path):
+    cfg = make_cfg(tmp_path)
+    (tmp_path / "anomaly_label.csv").write_text(
+        "BlockId,Label\nblk_-100,Anomaly\nblk_200,Weird\nblk_300,\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="outside label_map") as exc:
+        get_loader("hdfs", cfg).load()
+    assert "Weird" in str(exc.value) and "nan" in str(exc.value)
+
+
 def test_unlabeled_block_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     (tmp_path / "anomaly_label.csv").write_text("BlockId,Label\nblk_-100,Anomaly\n")

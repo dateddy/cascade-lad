@@ -45,13 +45,20 @@ class HDFSLoader(LogLoader):
             logger.info("dropped %d lines without a block id", no_block)
 
         labels = pd.read_csv(raw_dir / cfg["label_file"])
-        label_of = dict(
-            zip(
-                labels[cfg["block_column"]],
-                labels[cfg["label_column"]].map(cfg["label_map"]),
-                strict=True,
+        block_ids = labels[cfg["block_column"]]
+        dup = block_ids[block_ids.duplicated()]
+        if len(dup):
+            raise ValueError(
+                f"{len(dup)} duplicate block ids in label file, e.g. {sorted(set(dup))[:3]}"
             )
-        )
+        raw_labels = labels[cfg["label_column"]]
+        bad = raw_labels[~raw_labels.isin(list(cfg["label_map"]))]
+        if len(bad):
+            raise ValueError(
+                f"labels outside label_map {sorted(cfg['label_map'])}: "
+                f"{sorted({str(v) for v in bad})}"
+            )
+        label_of = raw_labels.map(cfg["label_map"]).set_axis(block_ids).to_dict()
         missing = sorted(set(blocks) - label_of.keys())
         if missing:
             raise ValueError(f"{len(missing)} blocks have no label, e.g. {missing[:3]}")
