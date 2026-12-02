@@ -41,8 +41,8 @@ class HDFSLoader(LogLoader):
                     stamps.append(f"{m['date']} {m['time']}")
                     contents.append(m["content"])
                     blocks.append(blk)
-        if no_block:
-            logger.info("dropped %d lines without a block id", no_block)
+        self.stats["decode errors"] = 0  # counted in the next step
+        self.stats["dropped lines (no group id)"] = no_block
 
         labels = pd.read_csv(raw_dir / cfg["label_file"])
         block_ids = labels[cfg["block_column"]]

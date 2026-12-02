@@ -126,6 +126,13 @@ def test_same_block_twice_in_one_line_gives_one_row(tmp_path):
     assert df["group_id"].tolist() == ["blk_300"]
 
 
+def test_hdfs_stats_report_dropped_lines(tmp_path):
+    loader = get_loader("hdfs", make_cfg(tmp_path))
+    loader.load()
+    assert loader.stats["dropped lines (no group id)"] == 1  # the heartbeat line in LOG
+    assert loader.stats["decode errors"] == 0
+
+
 def test_duplicate_block_id_in_labels_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     rows = "".join(f"blk_{k},Normal\n" for k in (5, 4, 3, 2))
