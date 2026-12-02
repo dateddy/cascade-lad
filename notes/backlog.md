@@ -11,11 +11,11 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [x] `load_split(dir, name)` in `src/cascadelad/data/`: reads a processed parquet and turns `event_ids` into `list[int]`, with a test; every consumer of processed data uses it. Detector contract stays `list[int]`. (D-c9f0: `read_parquet` returns numpy arrays, `arr + [0, 0]` adds instead of padding.) (12b2bb5)
 
 ## G1: loader and prepare checks (D-d7e1)
-- [ ] Test: a line naming the same block twice (`Deleting block blk_300 file /mnt/blk_300`) gives exactly 1 row. (D-bd28)
-- [ ] `hdfs.py`: raise on duplicate BlockId (3 examples) and on labels outside `label_map`; drop the misleading `strict=True`; one test each. (D-3ee7)
-- [ ] Keep `errors="replace"` in `hdfs.py` and `parser_check.py`, count lines with replaced bytes, print `decode errors: N` in `[data]`. CRLF fixture written with `write_bytes`, assert no content ends with `\r`. (D-eac4)
-- [ ] Print `dropped lines (no group id): N` in `[data]`. (D-109c)
-- [ ] `_hit_stats` divides by the number of test events: guard an empty test split. (D-e14d point 5)
+- [x] Test: a line naming the same block twice (`Deleting block blk_300 file /mnt/blk_300`) gives exactly 1 row. (D-bd28) (0b5edd6)
+- [x] `hdfs.py`: raise on duplicate BlockId (3 examples) and on labels outside `label_map`; drop the misleading `strict=True`; one test each. (D-3ee7) (fe8e8a3)
+- [x] Keep `errors="replace"` in `hdfs.py` and `parser_check.py`, count lines with replaced bytes, print `decode errors: N` in `[data]`. CRLF fixture written with `write_bytes`, assert no content ends with `\r`. (D-eac4) (bdc15c4, 74512ff; interface 38d2e0e, D-0e63)
+- [x] Print `dropped lines (no group id): N` in `[data]`. (D-109c) (74512ff)
+- [x] `_hit_stats` divides by the number of test events: guard an empty test split. (D-e14d point 5) (956165c; the miss path had the same failure via `Vocab.unk_rate`)
 
 ## G2: shared hash and atomic cache-write helpers (D-d7e1)
 - [ ] After zip extraction write `data/raw/<ds>/.manifest.json` (size + md5 per file); on "already present" check sizes; a missing manifest means an unfinished extraction: raise. (D-c333)
@@ -44,5 +44,5 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 ## Small, not blocking (review 2026-11-19)
 - [ ] docs/plan.md S2-5 says the key holds the "split boundary"; the code keys the fit mask (stricter). Reword.
 - [x] Purge drops 85 of 219 val blocks on HDFS_2k; check the purge rate on full HDFS. Full HDFS: val 50.5%, train 11.3% (docs/full_hdfs_prepare.md).
-- [ ] Guard: `grouping.mode: fixed` with a `label_granularity: "group"` loader gives meaningless window labels.
+- [x] Guard: `grouping.mode: fixed` with a `label_granularity: "group"` loader gives meaningless window labels. (6b96587)
 - [x] docs/hdfs_setup_comparison.md "chọn g trên val": file replaced by docs/deeplog_reproduction.md, which states g = 9 and the label-free threshold (D-0a1b).
