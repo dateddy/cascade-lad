@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import shutil
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from itertools import islice
 from pathlib import Path
 
@@ -97,6 +97,15 @@ def anomaly_count(labels: pd.Series) -> str:
     return f"{n} ({100 * n / len(labels):.2f}%)"
 
 
+def unk_rate_label(event_id_seqs: Iterable[Sequence[int]], unk_id: int) -> str:
+    """Share of events equal to unk_id with 4 decimals; "n/a" when there are no events."""
+    total = unk = 0
+    for seq in event_id_seqs:
+        total += len(seq)
+        unk += sum(e == unk_id for e in seq)
+    return f"{unk / total:.4f}" if total else "n/a"
+
+
 def load_split(processed_dir: Path, name: str) -> pd.DataFrame:
     """Read one processed split with its list columns as list[int].
 
@@ -125,7 +134,6 @@ def _hit_stats(cfg: Mapping, key: str, out_dir: Path) -> dict:
     """
     frames = {s: load_split(out_dir, s) for s in SPLITS}
     vocab = Vocab.from_json(out_dir / "vocab.json")
-    test_ids = [e for ids in frames["test"]["event_ids"] for e in ids]
     build = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))["stats"]
     return {
         "raw_dir": cfg["dataset"]["raw_dir"],
@@ -141,7 +149,7 @@ def _hit_stats(cfg: Mapping, key: str, out_dir: Path) -> dict:
         **{f"{k} (from build)": build[k] for k in BUILD_STATS},
         **{f"anomalies {s}": anomaly_count(frames[s]["label"]) for s in SPLITS},
         "vocab size": vocab.size,
-        "test unk rate": f"{sum(e == vocab.unk_id for e in test_ids) / len(test_ids):.4f}",
+        "test unk rate": unk_rate_label(frames["test"]["event_ids"], vocab.unk_id),
     }
 
 
@@ -225,7 +233,7 @@ def prepare(cfg: Mapping, logger: logging.Logger) -> Path:
         "tail lines dropped": n_tail,
         **{f"anomalies {s}": anomaly_count(windows[s]["label"]) for s in SPLITS},
         "vocab size": vocab.size,
-        "test unk rate": f"{vocab.unk_rate(windows['test']['templates']):.4f}",
+        "test unk rate": unk_rate_label(windows["test"]["event_ids"], vocab.unk_id),
     }
     log_section(logger, "data", stats)
 

@@ -17,6 +17,7 @@ from cascadelad.data.prepare import (
     load_split,
     prepare,
     processed_key,
+    unk_rate_label,
 )
 from cascadelad.data.vocab import Vocab
 
@@ -487,6 +488,31 @@ def test_data_log_prints_loader_counts_miss_and_hit(tmp_path, caplog):
     assert "processed cache: hit" in hit
     assert logged(hit, "decode errors (from build)") == "1"
     assert logged(hit, "dropped lines (no group id) (from build)") == "1"
+
+
+def test_unk_rate_label_empty_is_na():
+    assert unk_rate_label([], unk_id=1) == "n/a"
+    assert unk_rate_label([[], []], unk_id=1) == "n/a"
+
+
+def test_unk_rate_label_value():
+    assert unk_rate_label([[1, 2], [3, 1, 1]], unk_id=1) == "0.6000"
+    assert unk_rate_label([[2, 3]], unk_id=1) == "0.0000"
+
+
+def test_empty_test_split_prints_na_on_hit(tmp_path, caplog):
+    """D-e14d point 5: no test events prints n/a, not ZeroDivisionError.
+
+    split_groups never gives an empty test split (it raises first), so the cached test.parquet
+    is emptied by hand; the miss path shares unk_rate_label (unit tests above).
+    """
+    cfg = make_cfg(tmp_path)
+    out = prepare(cfg, logging.getLogger("t_empty"))
+    test_path = out / "test.parquet"
+    pd.read_parquet(test_path).iloc[0:0].to_parquet(test_path, index=False)
+    hit = run_logged(cfg, "t_empty", caplog)
+    assert "processed cache: hit" in hit and logged(hit, "test unk rate") == "n/a"
+    assert logged(hit, "anomalies test") == "0 (n/a)"
 
 
 def test_hit_stats_counts_match_miss_stats(tmp_path, caplog):
