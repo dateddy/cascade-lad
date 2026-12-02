@@ -50,7 +50,7 @@ def run_check(
     pred = lines["template_id"].tolist()
     metrics: dict[str, float | int | bool] = {
         "lines": len(contents),
-        "decode_errors": decode_errors,
+        "decode errors": decode_errors,
         "predicted_templates": len(set(pred)),
         "true_templates": len(set(truth_events)),
         "n_unk": sum(p == parser_cfg["unk_token"] for p in pred),

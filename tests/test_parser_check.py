@@ -45,7 +45,7 @@ def test_perfect_grouping_then_cache_hit(tmp_path):
 
 def test_parser_check_counts_decode_errors(tmp_path):
     ds, parser = make_cfgs(tmp_path)
-    assert run_check(ds, parser, logging.getLogger("t"))["decode_errors"] == 0
+    assert run_check(ds, parser, logging.getLogger("t"))["decode errors"] == 0
 
     log_path = Path(ds["raw_dir"]) / ds["log_file"]
     log_path.write_bytes(log_path.read_bytes().replace(b"size 5", b"size\xff5"))
