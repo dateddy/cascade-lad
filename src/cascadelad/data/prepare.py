@@ -12,6 +12,7 @@ import pandas as pd
 
 from cascadelad.data.grouping import assign_fixed_windows, build_windows, session_bounds
 from cascadelad.data.loaders import get_loader
+from cascadelad.data.loaders.base import LOADER_STATS
 from cascadelad.data.parsing import drain3_version, parse_lines, source_hash
 from cascadelad.data.splitting import split_groups
 from cascadelad.data.vocab import Vocab
@@ -23,6 +24,7 @@ LIST_COLUMNS = ("event_ids", "line_labels", "line_pos")  # per-line lists, one c
 OUT_FILES = (*(f"{s}.parquet" for s in SPLITS), "vocab.json", "meta.json")
 HASH_CHUNK_BYTES = 1 << 20
 BUILD_STATS = (
+    *LOADER_STATS,
     "purged train",
     "purged val",
     "train anomalous dropped",
@@ -167,7 +169,8 @@ def prepare(cfg: Mapping, logger: logging.Logger) -> Path:
         log_section(logger, "data", _hit_stats(cfg, key, out_dir))
         return out_dir
 
-    lines = get_loader(cfg["dataset"]["loader"], cfg["dataset"]).load()
+    loader = get_loader(cfg["dataset"]["loader"], cfg["dataset"])
+    lines = loader.load()
     lines["line_pos"] = range(len(lines))  # stream position, joins stream and train runs
     grouped, n_tail, label_rule, purge_ok = group_lines(lines, cfg["dataset"]["grouping"])
     split_cfg = {**cfg["split"], "purge": cfg["split"]["purge"] and purge_ok}
@@ -213,6 +216,7 @@ def prepare(cfg: Mapping, logger: logging.Logger) -> Path:
         "grouping": cfg["dataset"]["grouping"]["mode"],
         "split mode": cfg["split"]["mode"],
         **{f"groups {s}": len(windows[s]) for s in SPLITS},
+        **{k: loader.stats[k] for k in LOADER_STATS},
         "purged train": split.n_purged["train"],
         "purged val": split.n_purged["val"],
         "train anomalous dropped": split.n_train_anomalous_dropped,

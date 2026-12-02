@@ -8,6 +8,7 @@ from omegaconf import OmegaConf
 
 from cascadelad.data import prepare as prepare_mod
 from cascadelad.data.loaders import get_loader
+from cascadelad.data.loaders.base import LOADER_STATS
 from cascadelad.data.prepare import (
     LIST_COLUMNS,
     OUT_COLUMNS,
@@ -333,11 +334,14 @@ class FakeLoader:
     """Line-labeled stream: 42 lines, one per minute, single source node."""
 
     ANOMALOUS_LINES = {5, 33, 37}  # window 1 (train), window 8 (test), window 9 (test)
+    label_granularity = "line"
 
     def __init__(self, n: int = 42) -> None:
         self.n = n
+        self.stats: dict[str, int] = {}
 
     def load(self) -> pd.DataFrame:
+        self.stats = {k: 0 for k in LOADER_STATS}
         return pd.DataFrame(
             {
                 "timestamp": pd.date_range("2020-01-01", periods=self.n, freq="min"),
@@ -469,6 +473,22 @@ def test_logged_test_unk_rate_matches_recount(tmp_path, caplog):
     assert logged(text, "test unk rate") == f"{ids.count(vocab.unk_id) / len(ids):.4f}"
 
 
+def test_data_log_prints_loader_counts_miss_and_hit(tmp_path, caplog):
+    """D-109c, D-eac4: loader counts reach [data]; a hit reprints them from meta.json."""
+    cfg = make_cfg(tmp_path)
+    log = Path(cfg["dataset"]["raw_dir"]) / "HDFS.log"
+    extra = b"081109 235959 1 INFO dfs.DataNode: heartbeat without any id\n"
+    log.write_bytes(log.read_bytes().replace(b"size 5", b"size\xff5", 1) + extra)
+
+    miss = run_logged(cfg, "t_lc", caplog)
+    assert logged(miss, "decode errors") == "1"
+    assert logged(miss, "dropped lines (no group id)") == "1"
+    hit = run_logged(cfg, "t_lc", caplog)
+    assert "processed cache: hit" in hit
+    assert logged(hit, "decode errors (from build)") == "1"
+    assert logged(hit, "dropped lines (no group id) (from build)") == "1"
+
+
 def test_hit_stats_counts_match_miss_stats(tmp_path, caplog):
     cfg = make_cfg(tmp_path)
     miss = run_logged(cfg, "t_hm", caplog)
@@ -476,7 +496,13 @@ def test_hit_stats_counts_match_miss_stats(tmp_path, caplog):
     assert "processed cache: hit" in hit
     for name in ("train", "val", "test"):
         assert logged(hit, f"anomalies {name}") == logged(miss, f"anomalies {name}")
-    for name in ("train anomalous kept", "val anomalous dropped", "tail lines dropped"):
+    for name in (
+        "decode errors",
+        "dropped lines (no group id)",
+        "train anomalous kept",
+        "val anomalous dropped",
+        "tail lines dropped",
+    ):
         assert logged(hit, f"{name} (from build)") == logged(miss, name)
 
 
