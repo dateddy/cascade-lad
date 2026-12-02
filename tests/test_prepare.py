@@ -420,6 +420,27 @@ def test_drop_train_false_fit_on_train_mask_includes_anomalous(tmp_path, monkeyp
     assert set(train["group_id"]) >= {"blk_2"}
 
 
+def test_fixed_grouping_with_group_labeled_loader_raises(tmp_path, monkeypatch):
+    """A window label = max of broadcast session labels is meaningless; fail before loading."""
+    cfg = make_cfg(tmp_path)
+    cfg["dataset"]["grouping"] = {"mode": "fixed", "size": 4, "step": 4}
+    real_get_loader = prepare_mod.get_loader
+
+    def get_loader_no_load(name, ds_cfg):
+        loader = real_get_loader(name, ds_cfg)
+        assert loader.label_granularity == "group"
+
+        def boom():
+            raise AssertionError("load() called before the guard")
+
+        loader.load = boom
+        return loader
+
+    monkeypatch.setattr(prepare_mod, "get_loader", get_loader_no_load)
+    with pytest.raises(ValueError, match="fixed.*label_granularity.*group"):
+        prepare(cfg, logging.getLogger("t_guard"))
+
+
 def test_unknown_grouping_mode_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     cfg["dataset"]["grouping"] = {"mode": "sliding"}

@@ -178,6 +178,11 @@ def prepare(cfg: Mapping, logger: logging.Logger) -> Path:
         return out_dir
 
     loader = get_loader(cfg["dataset"]["loader"], cfg["dataset"])
+    if cfg["dataset"]["grouping"]["mode"] == "fixed" and loader.label_granularity == "group":
+        raise ValueError(
+            "grouping.mode 'fixed' needs a loader with label_granularity 'line': this loader "
+            "labels whole groups, so the max over a window's broadcast labels is meaningless"
+        )
     lines = loader.load()
     lines["line_pos"] = range(len(lines))  # stream position, joins stream and train runs
     grouped, n_tail, label_rule, purge_ok = group_lines(lines, cfg["dataset"]["grouping"])
