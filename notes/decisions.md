@@ -217,3 +217,7 @@ Supersedes: D-a195
 ## D-85f2 · 2026-12-01 · scope · feat/threshold-tie-rule
 experiments/runs.jsonl: ex appends one line per run; this task's full-HDFS PCA val-score run (E-447d) and 3 failed attempts (E-8ea5, E-40c3, E-b53c) are logged there. Append-only, committed with the branch.
 Why: Plan step 1 (D-f7a6) needed val scores of full-HDFS PCA; tracking-experiments requires every run go through ex.
+
+## D-0e63 · 2026-12-01 · data-validation · feat/g1-loader-prepare-checks
+LogLoader.stats: dict[str,int]; load() resets it, calls _load, then raises if any LOADER_STATS key ('decode errors', 'dropped lines (no group id)') is missing; prepare logs them in [data] and stores them in meta.json (BUILD_STATS), a cache hit prints them '(from build)'.
+Why: User 2026-12-01: counts must reach [data] on hit and miss; required keys so the BGL loader cannot forget them.

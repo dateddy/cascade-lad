@@ -118,6 +118,14 @@ def test_max_lines_keeps_first_lines_only(tmp_path):
     assert len(df) == 4
 
 
+def test_same_block_twice_in_one_line_gives_one_row(tmp_path):
+    """D-bd28: a line naming one block twice is one row, not two."""
+    log = "081109 203522 39 INFO dfs.DataNode: Deleting block blk_300 file /mnt/blk_300\n"
+    df = load(tmp_path, log=log, labels="BlockId,Label\nblk_300,Normal\n")
+    assert len(df) == 1
+    assert df["group_id"].tolist() == ["blk_300"]
+
+
 def test_unlabeled_block_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     (tmp_path / "anomaly_label.csv").write_text("BlockId,Label\nblk_-100,Anomaly\n")
