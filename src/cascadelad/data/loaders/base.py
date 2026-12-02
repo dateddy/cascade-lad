@@ -19,6 +19,7 @@ STANDARD_COLUMNS: tuple[str, ...] = ("timestamp", "content", "group_id", "label"
 VALID_LABELS = frozenset({0, 1})
 LABEL_GRANULARITIES: tuple[str, ...] = ("line", "group")
 LABEL_DTYPE = "int8"
+REPLACEMENT_CHAR = chr(0xFFFD)  # what errors="replace" puts where a byte is not valid UTF-8
 # Counts every loader must report in `stats`; prepare prints them in [data].
 LOADER_STATS: tuple[str, ...] = ("decode errors", "dropped lines (no group id)")
 

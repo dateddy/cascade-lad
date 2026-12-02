@@ -7,7 +7,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from cascadelad.data.loaders.base import STANDARD_COLUMNS, LogLoader, register_loader
+from cascadelad.data.loaders.base import (
+    REPLACEMENT_CHAR,
+    STANDARD_COLUMNS,
+    LogLoader,
+    register_loader,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +31,12 @@ class HDFSLoader(LogLoader):
         contents: list[str] = []
         blocks: list[str] = []
         no_block = 0
+        decode_errors = 0  # lines with a byte replaced by errors="replace" (D-eac4)
         n_read = 0
         with open(raw_dir / cfg["log_file"], encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(islice(f, cfg["max_lines"]), start=1):
                 n_read = i
+                decode_errors += REPLACEMENT_CHAR in line
                 m = line_re.match(line.rstrip("\r\n"))
                 if m is None:
                     raise ValueError(f"line {i}: does not match line_regex: {line[:100]!r}")
@@ -41,7 +48,7 @@ class HDFSLoader(LogLoader):
                     stamps.append(f"{m['date']} {m['time']}")
                     contents.append(m["content"])
                     blocks.append(blk)
-        self.stats["decode errors"] = 0  # counted in the next step
+        self.stats["decode errors"] = decode_errors
         self.stats["dropped lines (no group id)"] = no_block
 
         labels = pd.read_csv(raw_dir / cfg["label_file"])

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
-from cascadelad.data.parser_check import run_check
+from cascadelad.data.parser_check import read_contents, run_check
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTENTS = [
@@ -41,6 +41,17 @@ def test_perfect_grouping_then_cache_hit(tmp_path):
     assert m1["grouping_accuracy"] == 1.0 and m1["cache_hit"] is False
     assert m1["lines"] == 6 and m1["true_templates"] == 2
     assert run_check(ds, parser, log)["cache_hit"] is True
+
+
+def test_parser_check_counts_decode_errors(tmp_path):
+    ds, parser = make_cfgs(tmp_path)
+    assert run_check(ds, parser, logging.getLogger("t"))["decode_errors"] == 0
+
+    log_path = Path(ds["raw_dir"]) / ds["log_file"]
+    log_path.write_bytes(log_path.read_bytes().replace(b"size 5", b"size\xff5"))
+    contents, n_bad = read_contents(ds)
+    assert n_bad == 1
+    assert chr(0xFFFD) in contents[0]
 
 
 def test_content_mismatch_raises(tmp_path):

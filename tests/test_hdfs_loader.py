@@ -133,6 +133,27 @@ def test_hdfs_stats_report_dropped_lines(tmp_path):
     assert loader.stats["decode errors"] == 0
 
 
+def test_crlf_line_endings_stripped(tmp_path):
+    """D-eac4: bytes written with CRLF, so the test means the same on every OS."""
+    cfg = make_cfg(tmp_path)
+    (tmp_path / "HDFS.log").write_bytes(LOG.replace("\n", "\r\n").encode("utf-8"))
+    df = get_loader("hdfs", cfg).load()
+    assert len(df) == 6
+    assert not df["content"].str.endswith("\r").any()
+    assert not df["content"].str.contains("\r").any()
+
+
+def test_invalid_byte_counted_as_decode_error(tmp_path):
+    cfg = make_cfg(tmp_path)
+    bad = b"081109 203524 41 INFO dfs.DataNode: Deleting block blk_300 bad\xff byte\n"
+    (tmp_path / "HDFS.log").write_bytes(LOG.encode("utf-8") + bad)
+    loader = get_loader("hdfs", cfg)
+    df = loader.load()
+    assert loader.stats["decode errors"] == 1
+    assert len(df) == 7  # the line is kept with the replacement character
+    assert chr(0xFFFD) in df["content"].iloc[-1]
+
+
 def test_duplicate_block_id_in_labels_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     rows = "".join(f"blk_{k},Normal\n" for k in (5, 4, 3, 2))
