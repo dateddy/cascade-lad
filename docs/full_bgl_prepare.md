@@ -55,3 +55,6 @@ events.
 `run.log` `[setup]` prints `config: configs/experiment/prepare_hdfs.yaml` for this BGL run. The data section
 shows the right dataset (`raw_dir: data/raw/bgl`); the setup line comes from `scripts/prepare_data.py` and is
 a labeling problem in that script, outside this task's scope.
+
+Fixed in commit fe4dc96 (`experiment_config_path()` in `utils/run.py`, used by all five scripts; `[setup]` also logs
+`overrides`). The `run.log` of E-f3e8 is not edited and keeps the wrong line.
