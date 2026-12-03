@@ -288,7 +288,7 @@ The work uses three public Loghub datasets: BGL as the main benchmark, HDFS for 
 
 ### 5.2 Dataset statistics
 
-Figures below come from the cited papers. Our own counts are printed by the pipeline's `[data]` log section and replace these once Stage 3 and Stage 7 runs exist.
+Figures below come from the cited papers. Our own counts are printed by the pipeline's `[data]` log section and replace these once Stage 3 and Stage 7 runs exist. The BGL column already uses ours (run `2026-12-03_bgl_prepare_seed0`, E-f3e8, see `docs/full_bgl_prepare.md`); the BGL line count and anomalous-line count match the paper.
 
 | | HDFS_v1 | BGL | Thunderbird (first 10M lines) |
 |---|---|---|---|
@@ -296,9 +296,9 @@ Figures below come from the cited papers. Our own counts are printed by the pipe
 | Lines | 11,175,629 | 4,747,963 | 10,000,000 |
 | Anomalous lines | – (labels per session) | 348,460 (7.34%) | 4,937 (0.049%) |
 | Label level | Session (`block_id`), from `anomaly_label.csv` | Line: first field `-` = normal, otherwise an alert category | Line, same convention as BGL |
-| Grouping | 575,061 sessions | 100-line windows: 47,135 | 100-line windows: 99,997 |
-| Anomalous sequences | 16,838 (2.93%) | Train part 4,009 (10.63%); test 817 (8.67%) | Train part 837 (1.05%); test 29 (0.15%) |
-| Test sequences (last 20%) | ≈ 115,000 | 9,427 | 20,000 |
+| Grouping | 575,061 sessions | 100-line windows: 47,479 (ours, 63 tail lines dropped; Guan et al.: 47,135) | 100-line windows: 99,997 |
+| Anomalous sequences | 16,838 (2.93%) | Ours: train part 3,369 (11.28%), val 628, test 805 (8.48%); Guan et al.: train part 4,009 (10.63%), test 817 (8.67%) | Train part 837 (1.05%); test 29 (0.15%) |
+| Test sequences (last 20%) | ≈ 115,000 | 9,497 (ours); Guan et al.: 9,427 | 20,000 |
 
 Sources: Guan et al. (2025) for line counts and window statistics; Xu et al. (2009) for HDFS system details.
 
