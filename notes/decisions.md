@@ -221,3 +221,15 @@ Why: Plan step 1 (D-f7a6) needed val scores of full-HDFS PCA; tracking-experimen
 ## D-0e63 · 2026-12-01 · data-validation · feat/g1-loader-prepare-checks
 LogLoader.stats: dict[str,int]; load() resets it, calls _load, then raises if any LOADER_STATS key ('decode errors', 'dropped lines (no group id)') is missing; prepare logs them in [data] and stores them in meta.json (BUILD_STATS), a cache hit prints them '(from build)'.
 Why: User 2026-12-01: counts must reach [data] on hit and miss; required keys so the BGL loader cannot forget them.
+
+## D-0303 · 2026-12-03 · data-download · feat/g2-extract-manifest
+Existing data/raw/hdfs gets a manifest via scripts/backfill_manifest.py, run by the user. It writes only if HDFS.log has expected.log_lines lines and the label file has expected.label_blocks unique BlockIds (both in the dataset YAML).
+Why: User 2026-12-02: the zip is deleted, so current data has no manifest and fetch_dataset would reject it; completeness is proven by known counts, not trusted.
+
+## D-ac1d · 2026-12-03 · data-download · feat/g2-extract-manifest
+Manifest lives at data/raw/<ds>/<download.manifest_file> (.manifest.json). AGENTS.md invariant reworded: raw data files are never edited or overwritten; the only file code may add is the download manifest, written once, atomically.
+Why: User 2026-12-02 chose D-c333 placement: manifest travels with the data it describes.
+
+## D-de16 · 2026-12-03 · data-download · feat/g2-extract-manifest
+'Already present' checks per-file sizes from the manifest; md5 only when download.verify_md5 is true (default false).
+Why: User 2026-12-02: md5 of the 1.5 GB HDFS.log on every call is too slow; the flag keeps the strong check available.

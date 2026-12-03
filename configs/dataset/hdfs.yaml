@@ -22,3 +22,8 @@ zenodo:
   md5: 76a24b4d9a6164d543fb275f89773260
 download:
   chunk_bytes: 1048576
+  manifest_file: .manifest.json  # written last in raw_dir after extraction (D-ac1d)
+  verify_md5: false  # true: also md5 every file on "already present" (D-de16)
+expected:  # backfill_manifest accepts existing data only with exactly these counts (D-0303)
+  log_lines: 11175629
+  label_blocks: 575061
