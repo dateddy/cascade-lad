@@ -233,3 +233,27 @@ Why: User 2026-12-02 chose D-c333 placement: manifest travels with the data it d
 ## D-de16 · 2026-12-03 · data-download · feat/g2-extract-manifest
 'Already present' checks per-file sizes from the manifest; md5 only when download.verify_md5 is true (default false).
 Why: User 2026-12-02: md5 of the 1.5 GB HDFS.log on every call is too slow; the flag keeps the strong check available.
+
+## D-4141 · 2026-12-03 · data · feat/stage-7-bgl-loader
+BGL loader stable-sorts rows by timestamp (same as hdfs.py); fixed 100-line windows are cut in that order.
+Why: User 2026-12-03: consistent with HDFS and chronological_split (orders windows by start); full BGL.log has 0 lines earlier than the previous line, so file order = sorted order today.
+
+## D-b38b · 2026-12-03 · data · feat/stage-7-bgl-loader
+BGL timestamp = <Time> field (5th), format '%Y-%m-%d-%H.%M.%S.%f' in bgl.yaml; the unix <Timestamp> field is not used.
+Why: User 2026-12-03: microsecond resolution; 0 parse errors on the full 4,747,963 lines.
+
+## D-aaa5 · 2026-12-03 · data · feat/stage-7-bgl-loader
+BGL loader group_id = Node (4th field) before grouping; fixed mode overwrites it with window ids.
+Why: User 2026-12-03: allows node-based grouping later without changing the loader.
+
+## D-e62a · 2026-12-03 · parsing · feat/stage-7-bgl-loader
+configs/parser/drain_bgl.yaml: drain.yaml parameters unchanged, masking only HEX (0x[0-9a-fA-F]+) and IP; used by the BGL experiments.
+Why: User 2026-12-03: BGL_2k grouping accuracy 0.9695 (hex+IP) vs 0.9650 (HDFS BLK+IP masks) vs 0.9625 (none); core.N / node-id masks add nothing.
+
+## D-3cbc · 2026-12-03 · scope · feat/stage-7-bgl-loader
+experiments/runs.jsonl: appended by ex for the BGL_2k parser check (E-1ffc) and the BGL smoke prepare (E-fe32); the run index is committed by design, so it belongs to this task.
+Why: Stop hook scope check flagged it as out-of-plan; ex writes it on every tracked run (AGENTS.md Experiments).
+
+## D-67e0 · 2026-12-03 · scope · feat/stage-7-bgl-loader
+Scope-check out-of-plan files on feat/stage-7-bgl-loader: scripts/{prepare_data,check_parser,compare_fit_on,train,evaluate}.py, src/cascadelad/utils/run.py, tests/test_run.py, docs/full_bgl_prepare.md belong to Part A (fix [setup] config line, commits fe4dc96, e8a333a); docs/spec.md and tests/test_bgl_prepare.py belong to the Stage 7 BGL loader plan that pl apply replaced with the Part A plan.
+Why: User /task 2026-12-03: Part A runs on this branch after the Stage 7 work; the hook compares against only the active plan, which now lists Part A steps only.

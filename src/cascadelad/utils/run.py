@@ -4,6 +4,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 
 from cascadelad.utils.seed import set_seed
@@ -67,6 +68,22 @@ def log_section(logger: logging.Logger, section: str, items: Mapping[str, object
         logger.info("  %s: %s", key, value)
 
 
+def experiment_config_path() -> str:
+    """Config file the current Hydra run composed: the chosen experiment, else the root config.
+
+    Must be called inside a @hydra.main function (raises ValueError otherwise).
+    """
+    exp = HydraConfig.get().runtime.choices.get("experiment")
+    return f"configs/experiment/{exp}.yaml" if exp else "configs/config.yaml"
+
+
+def hydra_overrides() -> list[str]:
+    """Command-line overrides of the current Hydra run; empty when Hydra is not initialized."""
+    if not HydraConfig.initialized():
+        return []
+    return [str(o) for o in HydraConfig.get().overrides.task]
+
+
 def start_run(cfg: DictConfig, config_path: str) -> tuple[Path, logging.Logger]:
     """Create the run dir, snapshot config and git state, and log the [setup] section."""
     run_dir = create_run_dir(Path(cfg.paths.runs_dir), cfg.run_name, cfg.overwrite)
@@ -83,6 +100,7 @@ def start_run(cfg: DictConfig, config_path: str) -> tuple[Path, logging.Logger]:
             "seed": cfg.seed,
             "device": cfg.device,
             "config": config_path,
+            "overrides": hydra_overrides(),
         },
     )
     return run_dir, logger

@@ -1,0 +1,26 @@
+# @package dataset
+name: bgl_2k
+loader: bgl  # same loader as the full dataset
+raw_dir: data/raw/bgl_2k
+log_file: BGL_2k.log
+structured_file: BGL_2k.log_structured.csv
+grouping:
+  mode: fixed
+  size: 100
+  step: 100
+max_lines: null
+# line_regex, timestamp_format, normal_label must match configs/dataset/bgl.yaml (tests/test_bgl_loader.py)
+line_regex: '^(?P<label>\S+) (?P<unix>\d+) (?P<date>\S+) (?P<node>\S+) (?P<time>\S+) (?P<node_repeat>\S+) (?P<type>\S+) (?P<component>\S+) (?P<level>\S+)(?: (?P<content>.*))?$'
+timestamp_format: '%Y-%m-%d-%H.%M.%S.%f'
+normal_label: '-'
+content_column: Content
+event_column: EventId
+files:
+  - filename: BGL_2k.log
+    url: https://raw.githubusercontent.com/logpai/loghub/374038faa4ca122dd7ca0730372c0b78f76f8597/BGL/BGL_2k.log
+    md5: 051244d8f96bb8c18fecfb277337293f
+  - filename: BGL_2k.log_structured.csv
+    url: https://raw.githubusercontent.com/logpai/loghub/374038faa4ca122dd7ca0730372c0b78f76f8597/BGL/BGL_2k.log_structured.csv
+    md5: ab348318579d9d976e602f1c087f8ca8
+download:
+  chunk_bytes: 1048576

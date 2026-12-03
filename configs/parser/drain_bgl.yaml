@@ -1,0 +1,15 @@
+# @package parser
+name: drain_bgl  # drain.yaml parameters, BGL masking only (D-e62a)
+fit_on: stream  # stream = online over the whole stream (default); train = fit on normal train lines, then frozen
+depth: 4
+sim_th: 0.5
+max_children: 100
+max_clusters: null
+parametrize_numeric_tokens: true
+extra_delimiters: []
+masking:
+  - {regex: '0x[0-9a-fA-F]+', mask_with: HEX}
+  - {regex: '(\d+\.){3}\d+(:\d+)?', mask_with: IP}
+match_strategy: fallback
+unk_token: '<UNK>'
+parsed_dir: data/parsed

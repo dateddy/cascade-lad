@@ -1,0 +1,25 @@
+# @package dataset
+name: bgl
+loader: bgl  # key in the loader registry
+raw_dir: data/raw/bgl
+log_file: BGL.log
+grouping:
+  mode: fixed  # session (one group id = one sequence) | fixed (size/step lines, D-cfbf)
+  size: 100
+  step: 100
+max_lines: null  # first N lines in file order; null = all lines. Smoke slice: experiment=prepare_bgl_dev
+# <Label> <Timestamp> <Date> <Node> <Time> <NodeRepeat> <Type> <Component> <Level> <Content>; content may be empty
+line_regex: '^(?P<label>\S+) (?P<unix>\d+) (?P<date>\S+) (?P<node>\S+) (?P<time>\S+) (?P<node_repeat>\S+) (?P<type>\S+) (?P<component>\S+) (?P<level>\S+)(?: (?P<content>.*))?$'
+timestamp_format: '%Y-%m-%d-%H.%M.%S.%f'  # the <Time> field, microseconds (D-b38b)
+normal_label: '-'  # first field "-" = normal (label 0), anything else = alert type (label 1)
+zenodo:
+  record: 8196385
+  filename: BGL.zip
+  url: https://zenodo.org/api/records/8196385/files/BGL.zip/content
+  md5: 4452953c470f2d95fcb32d5f6e733f7a
+download:
+  chunk_bytes: 1048576
+  manifest_file: .manifest.json  # written last in raw_dir after extraction (D-ac1d)
+  verify_md5: false  # true: also md5 every file on "already present" (D-de16)
+expected:  # backfill_manifest accepts existing data only with exactly these counts (D-0303)
+  log_lines: 4747963
