@@ -60,7 +60,7 @@ Unsupervised log anomaly detection on large-scale system logs. A lightweight det
   - `methods/`: `detector_only.py`, `llm_only.py` (= cascade with ρ = 100%), `cascade.py` (proposed method)
   - `training/`, `evaluation/`, `utils/`
 - `scripts/`: thin entry points. Read config, call `src/`. No logic.
-- `data/raw/` is immutable: never edit or overwrite. `data/parsed/` and `data/processed/` use directories named by config hash. None of `data/` is in git.
+- `data/raw/` is immutable: never edit or overwrite raw data files. The only file code may add there is the download manifest (`download.manifest_file`), written once, atomically, after a complete extraction or by the user-run backfill. `data/parsed/` and `data/processed/` use directories named by config hash. None of `data/` is in git.
 - `runs/<date>_<dataset>_<method>_<note>_seed<k>/`: `config.yaml`, `git_commit.txt`, `run.log`, `history.csv`, `checkpoints/{best,last}.pt`, `metrics.json`, `scores.parquet`. Not in git.
 - `experiments/runs.jsonl`: run index kept by `ex` (committed). `results/`: final tables and figures for the thesis (committed). `cache/llm/`: not in git.
 
