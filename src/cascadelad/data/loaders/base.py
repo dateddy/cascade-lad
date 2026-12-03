@@ -19,6 +19,9 @@ STANDARD_COLUMNS: tuple[str, ...] = ("timestamp", "content", "group_id", "label"
 VALID_LABELS = frozenset({0, 1})
 LABEL_GRANULARITIES: tuple[str, ...] = ("line", "group")
 LABEL_DTYPE = "int8"
+REPLACEMENT_CHAR = chr(0xFFFD)  # what errors="replace" puts where a byte is not valid UTF-8
+# Counts every loader must report in `stats`; prepare prints them in [data].
+LOADER_STATS: tuple[str, ...] = ("decode errors", "dropped lines (no group id)")
 
 
 def check_standard(df: pd.DataFrame) -> None:
@@ -41,13 +44,18 @@ class LogLoader(ABC):
 
     def __init__(self, cfg: Mapping) -> None:
         self.cfg = cfg
+        self.stats: dict[str, int] = {}
 
     @abstractmethod
     def _load(self) -> pd.DataFrame:
-        """Read the raw files and return a frame with the standard columns."""
+        """Read the raw files, fill self.stats (all LOADER_STATS keys), return the frame."""
 
     def load(self) -> pd.DataFrame:
+        self.stats = {}
         df = self._load()
+        missing = [k for k in LOADER_STATS if k not in self.stats]
+        if missing:
+            raise ValueError(f"{type(self).__name__} did not report stats {missing}")
         check_standard(df)
         return df
 

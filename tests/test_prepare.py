@@ -8,6 +8,7 @@ from omegaconf import OmegaConf
 
 from cascadelad.data import prepare as prepare_mod
 from cascadelad.data.loaders import get_loader
+from cascadelad.data.loaders.base import LOADER_STATS
 from cascadelad.data.prepare import (
     LIST_COLUMNS,
     OUT_COLUMNS,
@@ -16,6 +17,7 @@ from cascadelad.data.prepare import (
     load_split,
     prepare,
     processed_key,
+    unk_rate_label,
 )
 from cascadelad.data.vocab import Vocab
 
@@ -333,11 +335,14 @@ class FakeLoader:
     """Line-labeled stream: 42 lines, one per minute, single source node."""
 
     ANOMALOUS_LINES = {5, 33, 37}  # window 1 (train), window 8 (test), window 9 (test)
+    label_granularity = "line"
 
     def __init__(self, n: int = 42) -> None:
         self.n = n
+        self.stats: dict[str, int] = {}
 
     def load(self) -> pd.DataFrame:
+        self.stats = {k: 0 for k in LOADER_STATS}
         return pd.DataFrame(
             {
                 "timestamp": pd.date_range("2020-01-01", periods=self.n, freq="min"),
@@ -415,6 +420,27 @@ def test_drop_train_false_fit_on_train_mask_includes_anomalous(tmp_path, monkeyp
     assert set(train["group_id"]) >= {"blk_2"}
 
 
+def test_fixed_grouping_with_group_labeled_loader_raises(tmp_path, monkeypatch):
+    """A window label = max of broadcast session labels is meaningless; fail before loading."""
+    cfg = make_cfg(tmp_path)
+    cfg["dataset"]["grouping"] = {"mode": "fixed", "size": 4, "step": 4}
+    real_get_loader = prepare_mod.get_loader
+
+    def get_loader_no_load(name, ds_cfg):
+        loader = real_get_loader(name, ds_cfg)
+        assert loader.label_granularity == "group"
+
+        def boom():
+            raise AssertionError("load() called before the guard")
+
+        loader.load = boom
+        return loader
+
+    monkeypatch.setattr(prepare_mod, "get_loader", get_loader_no_load)
+    with pytest.raises(ValueError, match="fixed.*label_granularity.*group"):
+        prepare(cfg, logging.getLogger("t_guard"))
+
+
 def test_unknown_grouping_mode_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     cfg["dataset"]["grouping"] = {"mode": "sliding"}
@@ -469,6 +495,47 @@ def test_logged_test_unk_rate_matches_recount(tmp_path, caplog):
     assert logged(text, "test unk rate") == f"{ids.count(vocab.unk_id) / len(ids):.4f}"
 
 
+def test_data_log_prints_loader_counts_miss_and_hit(tmp_path, caplog):
+    """D-109c, D-eac4: loader counts reach [data]; a hit reprints them from meta.json."""
+    cfg = make_cfg(tmp_path)
+    log = Path(cfg["dataset"]["raw_dir"]) / "HDFS.log"
+    extra = b"081109 235959 1 INFO dfs.DataNode: heartbeat without any id\n"
+    log.write_bytes(log.read_bytes().replace(b"size 5", b"size\xff5", 1) + extra)
+
+    miss = run_logged(cfg, "t_lc", caplog)
+    assert logged(miss, "decode errors") == "1"
+    assert logged(miss, "dropped lines (no group id)") == "1"
+    hit = run_logged(cfg, "t_lc", caplog)
+    assert "processed cache: hit" in hit
+    assert logged(hit, "decode errors (from build)") == "1"
+    assert logged(hit, "dropped lines (no group id) (from build)") == "1"
+
+
+def test_unk_rate_label_empty_is_na():
+    assert unk_rate_label([], unk_id=1) == "n/a"
+    assert unk_rate_label([[], []], unk_id=1) == "n/a"
+
+
+def test_unk_rate_label_value():
+    assert unk_rate_label([[1, 2], [3, 1, 1]], unk_id=1) == "0.6000"
+    assert unk_rate_label([[2, 3]], unk_id=1) == "0.0000"
+
+
+def test_empty_test_split_prints_na_on_hit(tmp_path, caplog):
+    """D-e14d point 5: no test events prints n/a, not ZeroDivisionError.
+
+    split_groups never gives an empty test split (it raises first), so the cached test.parquet
+    is emptied by hand; the miss path shares unk_rate_label (unit tests above).
+    """
+    cfg = make_cfg(tmp_path)
+    out = prepare(cfg, logging.getLogger("t_empty"))
+    test_path = out / "test.parquet"
+    pd.read_parquet(test_path).iloc[0:0].to_parquet(test_path, index=False)
+    hit = run_logged(cfg, "t_empty", caplog)
+    assert "processed cache: hit" in hit and logged(hit, "test unk rate") == "n/a"
+    assert logged(hit, "anomalies test") == "0 (n/a)"
+
+
 def test_hit_stats_counts_match_miss_stats(tmp_path, caplog):
     cfg = make_cfg(tmp_path)
     miss = run_logged(cfg, "t_hm", caplog)
@@ -476,7 +543,13 @@ def test_hit_stats_counts_match_miss_stats(tmp_path, caplog):
     assert "processed cache: hit" in hit
     for name in ("train", "val", "test"):
         assert logged(hit, f"anomalies {name}") == logged(miss, f"anomalies {name}")
-    for name in ("train anomalous kept", "val anomalous dropped", "tail lines dropped"):
+    for name in (
+        "decode errors",
+        "dropped lines (no group id)",
+        "train anomalous kept",
+        "val anomalous dropped",
+        "tail lines dropped",
+    ):
         assert logged(hit, f"{name} (from build)") == logged(miss, name)
 
 

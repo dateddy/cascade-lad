@@ -7,21 +7,25 @@ from pathlib import Path
 
 import pandas as pd
 
+from cascadelad.data.loaders.base import REPLACEMENT_CHAR
 from cascadelad.data.parsing import grouping_accuracy, parse_lines
 from cascadelad.utils.run import log_section
 
 
-def read_contents(dataset_cfg: Mapping) -> list[str]:
+def read_contents(dataset_cfg: Mapping) -> tuple[list[str], int]:
+    """Message of every log line, and how many lines had a byte replaced while decoding."""
     line_re = re.compile(dataset_cfg["line_regex"])
     path = Path(dataset_cfg["raw_dir"]) / dataset_cfg["log_file"]
     contents = []
+    decode_errors = 0
     with open(path, encoding="utf-8", errors="replace") as f:
         for i, line in enumerate(f, start=1):
+            decode_errors += REPLACEMENT_CHAR in line
             m = line_re.match(line.rstrip("\r\n"))
             if m is None:
                 raise ValueError(f"line {i}: does not match line_regex: {line[:100]!r}")
             contents.append(m["content"])
-    return contents
+    return contents, decode_errors
 
 
 def run_check(
@@ -34,7 +38,7 @@ def run_check(
     )
     truth_contents = structured[dataset_cfg["content_column"]].tolist()
     truth_events = structured[dataset_cfg["event_column"]].tolist()
-    contents = read_contents(dataset_cfg)
+    contents, decode_errors = read_contents(dataset_cfg)
     if len(contents) != len(truth_contents):
         raise ValueError(f"log has {len(contents)} lines, csv has {len(truth_contents)}")
     for i, (a, b) in enumerate(zip(contents, truth_contents, strict=True), start=1):
@@ -46,6 +50,7 @@ def run_check(
     pred = lines["template_id"].tolist()
     metrics: dict[str, float | int | bool] = {
         "lines": len(contents),
+        "decode errors": decode_errors,
         "predicted_templates": len(set(pred)),
         "true_templates": len(set(truth_events)),
         "n_unk": sum(p == parser_cfg["unk_token"] for p in pred),

@@ -118,6 +118,63 @@ def test_max_lines_keeps_first_lines_only(tmp_path):
     assert len(df) == 4
 
 
+def test_same_block_twice_in_one_line_gives_one_row(tmp_path):
+    """D-bd28: a line naming one block twice is one row, not two."""
+    log = "081109 203522 39 INFO dfs.DataNode: Deleting block blk_300 file /mnt/blk_300\n"
+    df = load(tmp_path, log=log, labels="BlockId,Label\nblk_300,Normal\n")
+    assert len(df) == 1
+    assert df["group_id"].tolist() == ["blk_300"]
+
+
+def test_hdfs_stats_report_dropped_lines(tmp_path):
+    loader = get_loader("hdfs", make_cfg(tmp_path))
+    loader.load()
+    assert loader.stats["dropped lines (no group id)"] == 1  # the heartbeat line in LOG
+    assert loader.stats["decode errors"] == 0
+
+
+def test_crlf_line_endings_stripped(tmp_path):
+    """D-eac4: bytes written with CRLF, so the test means the same on every OS."""
+    cfg = make_cfg(tmp_path)
+    (tmp_path / "HDFS.log").write_bytes(LOG.replace("\n", "\r\n").encode("utf-8"))
+    df = get_loader("hdfs", cfg).load()
+    assert len(df) == 6
+    assert not df["content"].str.endswith("\r").any()
+    assert not df["content"].str.contains("\r").any()
+
+
+def test_invalid_byte_counted_as_decode_error(tmp_path):
+    cfg = make_cfg(tmp_path)
+    bad = b"081109 203524 41 INFO dfs.DataNode: Deleting block blk_300 bad\xff byte\n"
+    (tmp_path / "HDFS.log").write_bytes(LOG.encode("utf-8") + bad)
+    loader = get_loader("hdfs", cfg)
+    df = loader.load()
+    assert loader.stats["decode errors"] == 1
+    assert len(df) == 7  # the line is kept with the replacement character
+    assert chr(0xFFFD) in df["content"].iloc[-1]
+
+
+def test_duplicate_block_id_in_labels_raises(tmp_path):
+    cfg = make_cfg(tmp_path)
+    rows = "".join(f"blk_{k},Normal\n" for k in (5, 4, 3, 2))
+    (tmp_path / "anomaly_label.csv").write_text("BlockId,Label\n" + rows + rows, encoding="utf-8")
+    with pytest.raises(
+        ValueError,
+        match=r"4 duplicate block ids in label file, e\.g\. \['blk_2', 'blk_3', 'blk_4'\]",
+    ):
+        get_loader("hdfs", cfg).load()
+
+
+def test_label_outside_label_map_raises(tmp_path):
+    cfg = make_cfg(tmp_path)
+    (tmp_path / "anomaly_label.csv").write_text(
+        "BlockId,Label\nblk_-100,Anomaly\nblk_200,Weird\nblk_300,\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="outside label_map") as exc:
+        get_loader("hdfs", cfg).load()
+    assert "Weird" in str(exc.value) and "nan" in str(exc.value)
+
+
 def test_unlabeled_block_raises(tmp_path):
     cfg = make_cfg(tmp_path)
     (tmp_path / "anomaly_label.csv").write_text("BlockId,Label\nblk_-100,Anomaly\n")

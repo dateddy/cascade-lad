@@ -3,6 +3,7 @@ import pytest
 
 from cascadelad.data.loaders import base
 from cascadelad.data.loaders.base import (
+    LOADER_STATS,
     STANDARD_COLUMNS,
     LogLoader,
     get_loader,
@@ -29,12 +30,13 @@ def _frame(**overrides) -> pd.DataFrame:
     return pd.DataFrame(data)
 
 
-def _register_dummy(name: str, df: pd.DataFrame) -> None:
+def _register_dummy(name: str, df: pd.DataFrame, stats: dict | None = None) -> None:
     @register_loader(name)
     class Dummy(LogLoader):
         label_granularity = "group"
 
         def _load(self) -> pd.DataFrame:
+            self.stats.update({k: 0 for k in LOADER_STATS} if stats is None else stats)
             return df
 
 
@@ -71,6 +73,31 @@ def test_label_outside_zero_one_raises():
     _register_dummy("badlabel", _frame(label=pd.array([0, 2], dtype="int8")))
     with pytest.raises(ValueError, match="label"):
         get_loader("badlabel", {}).load()
+
+
+def test_load_resets_stats_each_call():
+    @register_loader("counting")
+    class Counting(LogLoader):
+        label_granularity = "group"
+        calls = 0
+
+        def _load(self) -> pd.DataFrame:
+            Counting.calls += 1
+            self.stats.update({k: Counting.calls for k in LOADER_STATS})
+            self.stats["extra"] = 1 if Counting.calls == 1 else 0
+            return _frame()
+
+    loader = get_loader("counting", {})
+    loader.load()
+    assert loader.stats["decode errors"] == 1 and loader.stats["extra"] == 1
+    loader.load()
+    assert loader.stats["decode errors"] == 2 and loader.stats["extra"] == 0
+
+
+def test_missing_loader_stat_raises():
+    _register_dummy("nostats", _frame(), stats={"decode errors": 0})
+    with pytest.raises(ValueError, match=r"dropped lines \(no group id\)"):
+        get_loader("nostats", {}).load()
 
 
 def test_missing_label_granularity_raises():
