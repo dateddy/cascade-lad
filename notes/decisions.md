@@ -261,3 +261,7 @@ Why: User /task 2026-12-03: Part A runs on this branch after the Stage 7 work; t
 ## D-424f · 2026-12-03 · data · feat/bgl-unk-investigation
 UNK investigation code lives in src/cascadelad/analysis/unk_report.py (new package), not src/cascadelad/data/.
 Why: Deviation from the user's recommendation 2026-12-03: parsing.source_hash() hashes every .py under src/cascadelad/data/, so a new file there would change every parsed/processed cache key and force a BGL re-prepare.
+
+## D-6cb8 · 2026-12-03 · parsing · feat/bgl-unk-investigation
+BGL test <UNK> (46.6% events, 51.6% windows) accepted as log drift (RQ4); configs/parser/drain_bgl.yaml unchanged (D-e62a stays). Report: docs/bgl_unk_investigation.md, run E-7c6c.
+Why: User 2026-12-03 chose option (i): >=98.5% of UNK events are new message types, Drain splitting explains at most 1.3%; best-case parser change moves test UNK only 46.6% -> 45.9% of events, 51.6% -> 51.4% of windows.
