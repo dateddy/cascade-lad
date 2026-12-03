@@ -249,3 +249,7 @@ Why: User 2026-12-03: allows node-based grouping later without changing the load
 ## D-e62a · 2026-12-03 · parsing · feat/stage-7-bgl-loader
 configs/parser/drain_bgl.yaml: drain.yaml parameters unchanged, masking only HEX (0x[0-9a-fA-F]+) and IP; used by the BGL experiments.
 Why: User 2026-12-03: BGL_2k grouping accuracy 0.9695 (hex+IP) vs 0.9650 (HDFS BLK+IP masks) vs 0.9625 (none); core.N / node-id masks add nothing.
+
+## D-3cbc · 2026-12-03 · scope · feat/stage-7-bgl-loader
+experiments/runs.jsonl: appended by ex for the BGL_2k parser check (E-1ffc) and the BGL smoke prepare (E-fe32); the run index is committed by design, so it belongs to this task.
+Why: Stop hook scope check flagged it as out-of-plan; ex writes it on every tracked run (AGENTS.md Experiments).
