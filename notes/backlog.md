@@ -18,7 +18,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [x] `_hit_stats` divides by the number of test events: guard an empty test split. (D-e14d point 5) (956165c; the miss path had the same failure via `Vocab.unk_rate`)
 
 ## G2: shared hash and atomic cache-write helpers (D-d7e1)
-- [ ] After zip extraction write `data/raw/<ds>/.manifest.json` (size + md5 per file); on "already present" check sizes; a missing manifest means an unfinished extraction: raise. (D-c333)
+- [x] After zip extraction write `data/raw/<ds>/.manifest.json` (size + md5 per file); on "already present" check sizes; a missing manifest means an unfinished extraction: raise. (D-c333) (35da90c; D-0303, D-ac1d, D-de16; existing data/raw/hdfs still needs the user-run `python scripts/backfill_manifest.py dataset=hdfs`)
 
 ## G3: max_lines path (D-d7e1)
 - [x] `max_lines` null by default, dev slice config, `[data]` prints it. (0695b41, D-7e94)
