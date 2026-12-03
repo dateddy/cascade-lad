@@ -253,3 +253,7 @@ Why: User 2026-12-03: BGL_2k grouping accuracy 0.9695 (hex+IP) vs 0.9650 (HDFS B
 ## D-3cbc · 2026-12-03 · scope · feat/stage-7-bgl-loader
 experiments/runs.jsonl: appended by ex for the BGL_2k parser check (E-1ffc) and the BGL smoke prepare (E-fe32); the run index is committed by design, so it belongs to this task.
 Why: Stop hook scope check flagged it as out-of-plan; ex writes it on every tracked run (AGENTS.md Experiments).
+
+## D-67e0 · 2026-12-03 · scope · feat/stage-7-bgl-loader
+Scope-check out-of-plan files on feat/stage-7-bgl-loader: scripts/{prepare_data,check_parser,compare_fit_on,train,evaluate}.py, src/cascadelad/utils/run.py, tests/test_run.py, docs/full_bgl_prepare.md belong to Part A (fix [setup] config line, commits fe4dc96, e8a333a); docs/spec.md and tests/test_bgl_prepare.py belong to the Stage 7 BGL loader plan that pl apply replaced with the Part A plan.
+Why: User /task 2026-12-03: Part A runs on this branch after the Stage 7 work; the hook compares against only the active plan, which now lists Part A steps only.
