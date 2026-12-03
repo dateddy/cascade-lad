@@ -136,3 +136,35 @@ def test_bgl_group_id_is_node(tmp_path):
     """D-aaa5: group_id before grouping is the Node field."""
     df = load(tmp_path)
     assert df["group_id"].tolist() == [NODE, NODE, "R02-M1-N1-C:J03-U01"]
+
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+
+
+def compose_experiment(experiment: str):
+    from hydra import compose, initialize_config_dir
+
+    with initialize_config_dir(config_dir=str(CONFIGS), version_base="1.3"):
+        return compose(config_name="config", overrides=[f"experiment={experiment}", "run_name=t"])
+
+
+@pytest.mark.parametrize("experiment", ["prepare_bgl", "prepare_bgl_dev"])
+def test_bgl_config_loads(experiment):
+    cfg = compose_experiment(experiment)
+    assert cfg.dataset.loader == "bgl"
+    assert (cfg.dataset.grouping.mode, cfg.dataset.grouping.size, cfg.dataset.grouping.step) == (
+        "fixed",
+        100,
+        100,
+    )
+    assert cfg.split.mode == "chronological"
+    assert [m.mask_with for m in cfg.parser.masking] == ["HEX", "IP"]  # D-e62a
+    assert cfg.dataset.expected.log_lines == 4747963
+    assert cfg.dataset.max_lines == (100000 if experiment.endswith("_dev") else None)
+
+
+def test_bgl_2k_regex_matches_bgl():
+    bgl = OmegaConf.load(CONFIGS / "dataset" / "bgl.yaml")
+    bgl_2k = OmegaConf.load(CONFIGS / "dataset" / "bgl_2k.yaml")
+    for key in ("line_regex", "timestamp_format", "normal_label", "loader"):
+        assert bgl_2k[key] == bgl[key], key
