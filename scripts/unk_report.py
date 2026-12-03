@@ -5,7 +5,6 @@ import hydra
 from omegaconf import DictConfig, OmegaConf
 
 from cascadelad.analysis.unk_report import build_report
-from cascadelad.data.prepare import processed_key
 from cascadelad.utils.run import experiment_config_path, start_run
 
 
@@ -13,7 +12,7 @@ from cascadelad.utils.run import experiment_config_path, start_run
 def main(cfg: DictConfig) -> None:
     run_dir, logger = start_run(cfg, experiment_config_path())
     plain = OmegaConf.to_container(cfg, resolve=True)
-    processed_dir = Path(cfg.paths.processed_dir) / processed_key(plain)
+    processed_dir = Path(cfg.paths.processed_dir) / cfg.unk_report.processed_key
     parsed_dir = Path(cfg.parser.parsed_dir) / cfg.unk_report.parsed_key
     logger.info("[data]")
     logger.info("  processed_dir: %s", processed_dir)

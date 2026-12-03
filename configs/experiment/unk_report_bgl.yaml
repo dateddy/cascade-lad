@@ -7,6 +7,7 @@ defaults:
 
 note: unk_report_bgl
 unk_report:
+  processed_key: eb73af9a76754571  # data/processed dir of full BGL prepare E-f3e8 (not recomputable: its code hash predates HEAD)
   parsed_key: 69f0521002016654  # data/parsed dir of the full BGL stream parse (E-f3e8)
   top_ks: [10, 50]
   n_examples: 20
