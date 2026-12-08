@@ -35,6 +35,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 ## Stage 6-7
 - [x] Contamination ablation flag (train on all train blocks, no label filter): `split.drop_train_anomalies: false` (D-bf45, D-fb5d). (22b83dd)
 - [ ] Whether to run the contamination ablation stays open; needs the user's yes (invariant 3). (D-bf45)
+- [x] BGL test `<UNK>` 46.6%: Drain split vs new events. Result: new events (>= 98.5%), kept as drift for RQ4; `drain_bgl.yaml` unchanged. (D-6cb8, docs/bgl_unk_investigation.md)
 - [ ] On full HDFS, correlation between `<UNK>` in a test session and its label; if present report F1 with and without `<UNK>`. RQ4 needs real log evolution (BGL or synthetic changes). (D-149b)
 - [ ] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7.
 - [ ] Stage 7, HDFS: dedup measurement (spec 5.3), reported next to the other metrics, not instead of them: metrics on the test sessions whose event sequence is not in train; splits and thresholds unchanged. Measured 2026-12-01 on full HDFS chrono (no labels read): 97.7% of 115,013 test sessions match a train sequence exactly, 98.5% match a train count vector. Decided (D-8293): every method, count vector, evaluation side. Open: random split too. Report with bootstrap CI (few sessions left).

@@ -257,3 +257,11 @@ Why: Stop hook scope check flagged it as out-of-plan; ex writes it on every trac
 ## D-67e0 · 2026-12-03 · scope · feat/stage-7-bgl-loader
 Scope-check out-of-plan files on feat/stage-7-bgl-loader: scripts/{prepare_data,check_parser,compare_fit_on,train,evaluate}.py, src/cascadelad/utils/run.py, tests/test_run.py, docs/full_bgl_prepare.md belong to Part A (fix [setup] config line, commits fe4dc96, e8a333a); docs/spec.md and tests/test_bgl_prepare.py belong to the Stage 7 BGL loader plan that pl apply replaced with the Part A plan.
 Why: User /task 2026-12-03: Part A runs on this branch after the Stage 7 work; the hook compares against only the active plan, which now lists Part A steps only.
+
+## D-424f · 2026-12-03 · data · feat/bgl-unk-investigation
+UNK investigation code lives in src/cascadelad/analysis/unk_report.py (new package), not src/cascadelad/data/.
+Why: Deviation from the user's recommendation 2026-12-03: parsing.source_hash() hashes every .py under src/cascadelad/data/, so a new file there would change every parsed/processed cache key and force a BGL re-prepare.
+
+## D-6cb8 · 2026-12-03 · parsing · feat/bgl-unk-investigation
+BGL test <UNK> (46.6% events, 51.6% windows) accepted as log drift (RQ4); configs/parser/drain_bgl.yaml unchanged (D-e62a stays). Report: docs/bgl_unk_investigation.md, run E-7c6c.
+Why: User 2026-12-03 chose option (i): >=98.5% of UNK events are new message types, Drain splitting explains at most 1.3%; best-case parser change moves test UNK only 46.6% -> 45.9% of events, 51.6% -> 51.4% of windows.

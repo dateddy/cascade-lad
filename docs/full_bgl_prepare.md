@@ -47,8 +47,9 @@ sampled every 2 s by a PowerShell poller (`PeakWorkingSet64`). Cache miss, so th
 smoke slice it was 0.0022. BGL changes over time, so the chronological test tail uses many templates absent
 from the first 70% of the log. This is the effect RQ4 studies, and a detector that treats `<UNK>` as
 anomalous will flag many windows. Nothing was changed to reduce it (invariant 2: vocab on train only).
-Cheap check still open: how much of it is Drain template splitting (many near-duplicate ids) versus truly new
-events.
+Checked in `docs/bgl_unk_investigation.md` (run E-7c6c, no labels): at least 98.5% of the `<UNK>` events are new
+message types, Drain splitting explains at most 1.3%; 51.6% of test windows contain an `<UNK>`. Kept as log drift
+(D-6cb8); `drain_bgl.yaml` and processed key `eb73af9a76754571` are unchanged.
 
 ## Setup line
 
