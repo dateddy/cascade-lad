@@ -43,6 +43,7 @@ def make_run(
     data: dict | None = None,
     extra: dict | None = None,
     baselines: dict | None = None,
+    dedup: bool = False,
 ) -> Path:
     run = runs_dir / name
     run.mkdir(parents=True)
@@ -67,6 +68,10 @@ def make_run(
         if baselines is not None
         else {"always_anomaly": baseline_metrics(0.05), "unseen_sequence": baseline_metrics(0.3)},
     }
+    if dedup:  # D-8293: the dedup view of the primary method and of every baseline
+        metrics["test_dedup"] = {**metric_dict(0.9), "n_sessions": 7, "n_anomalies": 3}
+        for entry in metrics["baselines"].values():
+            entry["test_dedup"] = {**metric_dict(0.7), "n_sessions": 7, "n_anomalies": 3}
     (run / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
     (run / "git_commit.txt").write_text(f"abc123 {state}\n", encoding="utf-8")
     return run
@@ -371,6 +376,49 @@ def test_ci_table_one_row_per_seed(tmp_path):
     seeds = [line.split("|")[2].strip() for line in text.splitlines()
              if line.startswith("| PCA | ") and "[" in line]  # fmt: skip
     assert seeds == ["0", "1", "2"]
+
+
+DEDUP_HEADER = "split: chrono (dedup: count vector unseen in train)"
+
+
+def test_dedup_table_written(tmp_path):
+    text = write_tables(tmp_path, methods=load_three(tmp_path / "runs", dedup=True))
+    assert f"dataset: hdfs | {DEDUP_HEADER} | seeds: 0,1,2 | threshold: val_percentile" in text
+    assert f"dataset: hdfs | {DEDUP_HEADER} | seeds: 0,1,2 | threshold: rule" in text
+    assert f"dataset: hdfs | {DEDUP_HEADER} | seeds: 0,1,2 | ci: 95%" in text
+    dedup_part = text[text.index("### threshold: val_percentile, dedup") :]
+    assert row(dedup_part, "PCA")[3] == "0.9000 ± 0.0000"
+    base_part = text[text.index("### baselines (threshold: rule), dedup") :]
+    assert row(base_part, "always_anomaly")[3] == "0.7000"
+    assert row(text, "PCA")[3] == "0.2000 ± 0.1000"  # the main table is unchanged
+
+
+def test_dedup_mixed_presence_fails(tmp_path):
+    methods = load_three(tmp_path, dedup=True)
+    make_run(tmp_path, "pca_s3", seed=3)  # no test_dedup in one run
+    methods[0]["runs"] = ["pca_s0", "pca_s1", "pca_s2", "pca_s3"]
+    records = load_runs(tmp_path, methods, IGNORE)
+    with pytest.raises(AggregationError) as excinfo:
+        group_runs(records, min_seeds=3)
+    assert "test_dedup missing in pca_s3" in errors_of(excinfo)
+
+
+def test_dedup_baselines_conflict_fails(tmp_path):
+    methods = load_three(tmp_path, dedup=True)
+    other = make_run(tmp_path, "deeplog_s0", seed=0, model="deeplog", dedup=True)
+    other_metrics = json.loads((other / "metrics.json").read_text(encoding="utf-8"))
+    other_metrics["baselines"]["always_anomaly"]["test_dedup"]["f1"] = 0.1
+    (other / "metrics.json").write_text(json.dumps(other_metrics), encoding="utf-8")
+    methods.append({"label": "DeepLog", "runs": ["deeplog_s0"]})
+    records = load_runs(tmp_path, methods, IGNORE)
+    with pytest.raises(AggregationError) as excinfo:
+        collect_baselines(records, dedup=True)
+    assert "baseline always_anomaly differs" in errors_of(excinfo)
+
+
+def test_no_dedup_no_table(tmp_path):
+    text = write_tables(tmp_path)
+    assert "dedup" not in text
 
 
 def test_two_seeds_fails_in_aggregate(tmp_path):

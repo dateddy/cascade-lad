@@ -7,7 +7,7 @@ Problems are collected and raised together as one AggregationError.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from omegaconf import OmegaConf
@@ -42,6 +42,8 @@ class RunRecord:
     test: dict
     baselines: dict[str, dict]
     ci_level: float
+    test_dedup: dict | None = None  # D-8293 view, present only when the run wrote it
+    baselines_dedup: dict[str, dict] = field(default_factory=dict)
 
 
 def _flatten(tree: dict, prefix: str = "") -> dict[str, object]:
@@ -113,6 +115,12 @@ def _load_one(label: str, run: Path, errors: list[str]) -> tuple[RunRecord, dict
         test=metrics["test"],
         baselines={name: entry["test"] for name, entry in metrics.get("baselines", {}).items()},
         ci_level=float(config["evaluation"]["bootstrap"]["ci_level"]),
+        test_dedup=metrics.get("test_dedup"),
+        baselines_dedup={
+            name: entry["test_dedup"]
+            for name, entry in metrics.get("baselines", {}).items()
+            if "test_dedup" in entry
+        },
     )
     return record, config
 
@@ -144,6 +152,7 @@ def load_runs(runs_dir: Path, methods: list[dict], ignore_keys: list[str]) -> li
     return records
 
 
+DEDUP_VIEW = "dedup: count vector unseen in train"  # D-8293
 TableKey = tuple[str, str, str]  # dataset, split, threshold_method
 
 
@@ -167,6 +176,10 @@ def group_runs(
         groups.setdefault(key, {}).setdefault(record.label, []).append(record)
     for key, table in groups.items():
         where = " x ".join(key)
+        without = [r.run_name for runs in table.values() for r in runs if r.test_dedup is None]
+        if without and len(without) < sum(len(runs) for runs in table.values()):
+            errors.append(f"{where}: test_dedup missing in {', '.join(sorted(without))} "
+                          "but present in other runs of the table")  # fmt: skip
         for label, runs in table.items():
             runs.sort(key=lambda r: r.seed)
             seeds = [r.seed for r in runs]
@@ -185,37 +198,44 @@ def group_runs(
     return groups
 
 
-def collect_baselines(records: list[RunRecord]) -> dict[tuple[str, str], dict[str, list[dict]]]:
+def collect_baselines(
+    records: list[RunRecord], *, dedup: bool = False
+) -> dict[tuple[str, str], dict[str, list[dict]]]:
     """Trivial baselines per dataset x split (D-a813), taken once instead of once per run.
 
     Every run with the same dataset, split and seed must carry the same baselines with
     identical numbers. A baseline identical over all seeds keeps one dict; otherwise one dict
-    per seed, sorted by seed (a random split depends on the seed).
+    per seed, sorted by seed (a random split depends on the seed). With `dedup`, the same
+    holds for the dedup view of the baselines (D-8293); runs without it contribute none.
     """
     errors: list[str] = []
+
+    def baselines_of(record: RunRecord) -> dict[str, dict]:
+        return record.baselines_dedup if dedup else record.baselines
+
     by_seed: dict[tuple[str, str], dict[int, RunRecord]] = {}
     for record in records:
         seeds = by_seed.setdefault((record.dataset, record.split), {})
         first = seeds.setdefault(record.seed, record)
         if first is record:
             continue
-        for name in sorted(first.baselines.keys() | record.baselines.keys()):
-            if not _same(first.baselines.get(name), record.baselines.get(name)):
+        for name in sorted(baselines_of(first).keys() | baselines_of(record).keys()):
+            if not _same(baselines_of(first).get(name), baselines_of(record).get(name)):
                 errors.append(f"{record.dataset} x {record.split} seed {record.seed}: baseline "
                               f"{name} differs between {first.run_name} and "
                               f"{record.run_name}")  # fmt: skip
     out: dict[tuple[str, str], dict[str, list[dict]]] = {}
     for key, seeds in by_seed.items():
         ordered = [seeds[seed] for seed in sorted(seeds)]
-        names = list(dict.fromkeys(name for r in ordered for name in r.baselines))
+        names = list(dict.fromkeys(name for r in ordered for name in baselines_of(r)))
         table: dict[str, list[dict]] = {}
         for name in names:
-            missing = [r.run_name for r in ordered if name not in r.baselines]
+            missing = [r.run_name for r in ordered if name not in baselines_of(r)]
             if missing:
                 errors.append(f"{' x '.join(key)}: baseline {name} missing in "
                               f"{', '.join(missing)}")  # fmt: skip
                 continue
-            runs = [r.baselines[name] for r in ordered]
+            runs = [baselines_of(r)[name] for r in ordered]
             table[name] = runs[:1] if all(_same(run, runs[0]) for run in runs) else runs
         out[key] = table
     if errors:
@@ -259,6 +279,7 @@ def _dataset_text(
     dataset: str,
     groups: dict[TableKey, dict[str, list[RunRecord]]],
     baselines: dict[tuple[str, str], dict[str, list[dict]]],
+    baselines_dedup: dict[tuple[str, str], dict[str, list[dict]]],
     reported: list[dict],
     cfg: dict,
     errors: list[str],
@@ -282,10 +303,26 @@ def _dataset_text(
             parts.append(format_ci_table(rows, dataset=dataset, split=split, seeds=seeds,
                                          ci_level=_ci_level(key, table, errors),
                                          decimals=decimals))  # fmt: skip
+            if all(r.test_dedup is not None for r in runs):  # group_runs rejects a mix
+                dedup_rows = {lab: [r.test_dedup for r in rs] for lab, rs in table.items()}
+                dedup_split = f"{split} ({DEDUP_VIEW})"
+                parts.append(f"### threshold: {key[2]}, {DEDUP_VIEW}\n")
+                parts.append(format_table(dedup_rows, dataset=dataset, split=dedup_split,
+                                          seeds=seeds, threshold=key[2], decimals=decimals,
+                                          ddof=ddof))  # fmt: skip
+                parts.append(format_ci_table(dedup_rows, dataset=dataset, split=dedup_split,
+                                             seeds=seeds, ci_level=_ci_level(key, table, errors),
+                                             decimals=decimals))  # fmt: skip
         base = baselines.get((dataset, split), {})
         if base:
             parts.append(f"### baselines (threshold: {BASELINE_THRESHOLD})\n")
             parts.append(format_table(base, dataset=dataset, split=split,
+                                      seeds=_seeds(split_records), threshold=BASELINE_THRESHOLD,
+                                      decimals=decimals, ddof=ddof))  # fmt: skip
+        base_dedup = baselines_dedup.get((dataset, split), {})
+        if base_dedup:
+            parts.append(f"### baselines (threshold: {BASELINE_THRESHOLD}), {DEDUP_VIEW}\n")
+            parts.append(format_table(base_dedup, dataset=dataset, split=f"{split} ({DEDUP_VIEW})",
                                       seeds=_seeds(split_records), threshold=BASELINE_THRESHOLD,
                                       decimals=decimals, ddof=ddof))  # fmt: skip
     table = format_reported_table(reported, dataset=dataset, decimals=decimals)
@@ -306,10 +343,13 @@ def aggregate(cfg: dict) -> list[Path]:
     records = load_runs(Path(cfg["runs_dir"]), cfg["methods"], cfg["ignore_config_keys"])
     groups = group_runs(records, cfg["min_seeds"])
     baselines = collect_baselines(records)
+    baselines_dedup = collect_baselines(records, dedup=True)
     reported = load_reported(cfg["reported_files"])
     errors: list[str] = []
     texts = {
-        dataset: _dataset_text(dataset, groups, baselines, reported.get(dataset, []), cfg, errors)
+        dataset: _dataset_text(
+            dataset, groups, baselines, baselines_dedup, reported.get(dataset, []), cfg, errors
+        )
         for dataset in dict.fromkeys(r.dataset for r in records)
     }
     if errors:
