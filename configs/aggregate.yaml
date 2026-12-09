@@ -1,0 +1,28 @@
+# Multi-seed result tables for results/ (S7-3, S7-4; D-133c, D-a813, D-6a74).
+# Run: python scripts/aggregate_results.py
+defaults:
+  - _self_
+  - evaluation: default
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+runs_dir: runs
+output_dir: results/tables
+min_seeds: 3  # S7-3: a configuration with fewer seeds fails the script
+decimals: ${evaluation.decimals}  # D-c59c
+std_ddof: ${evaluation.std_ddof}  # D-e411
+# config.yaml keys that may differ between runs of one label (dotted paths)
+ignore_config_keys: [seed, run_name, split.seed, device, overwrite, paths]
+reported_files:  # paper numbers, printed apart, never averaged (S7-4)
+  - configs/reported/hdfs.yaml
+  - configs/reported/bgl.yaml
+# Runs to aggregate, chosen explicitly (D-133c). Each item:
+#   {label: <row name>, runs: [<run dir name or glob under runs_dir>, ...]}
+# A selected run that is dirty, has data.max_lines != null, or whose config differs from its
+# label's other runs outside ignore_config_keys fails the script.
+methods: []
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
