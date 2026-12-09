@@ -24,7 +24,7 @@ def _plain(value):
 
 
 def _method_entry(res: MethodResult) -> dict:
-    return {
+    entry = {
         "test": {k: _plain(v) for k, v in res.metrics.items()},
         "threshold": float(res.threshold),
         "threshold_method": res.threshold_method,
@@ -38,6 +38,9 @@ def _method_entry(res: MethodResult) -> dict:
         ),
         "infer_ms_per_window": float(res.infer_ms_per_window),
     }
+    if res.dedup_metrics is not None:  # only when evaluation.dedup is on (D-8293)
+        entry["test_dedup"] = {k: _plain(v) for k, v in res.dedup_metrics.items()}
+    return entry
 
 
 def metrics_json(

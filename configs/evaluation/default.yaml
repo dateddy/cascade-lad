@@ -7,4 +7,5 @@ bootstrap:
   metrics: [f1, recall]  # metrics that get a CI in evaluate() and the CI table (D-5a19)
 flag_rates: [0.1, 0.2]  # recall@flag-rate columns (R@10%, R@20%)
 std_ddof: 1  # sample std for mean ± std over seeds (D-e411)
+dedup: false  # extra test view on sessions whose count vector is not in train (D-8293); HDFS only
 decimals: 4  # metric table precision (D-c59c)

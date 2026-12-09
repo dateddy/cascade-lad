@@ -8,3 +8,6 @@ defaults:
   - override /baselines: trivial
 
 note: deeplog_hdfs_random
+
+evaluation:
+  dedup: true  # D-8293

@@ -5,6 +5,7 @@ policy never see them: labels are stripped before fit/score, thresholds come fro
 and the test labels are read once, after predictions exist, by `evaluation.report.evaluate`.
 """
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -17,6 +18,7 @@ from cascadelad.evaluation.report import evaluate
 from cascadelad.evaluation.thresholds import apply_threshold, compute_decision
 
 RULE = "rule"
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -34,6 +36,45 @@ class MethodResult:
     val_target_flag_rate: float | None = None  # None for the fixed rule: it has no target
     val_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
     test_diagnostics: dict[str, np.ndarray] = field(default_factory=dict)
+    dedup_metrics: dict | None = None  # metrics on the dedup subset of test (D-8293), if asked
+
+
+def dedup_subset_metrics(
+    y_true: np.ndarray,
+    pred: np.ndarray,
+    scores: np.ndarray,
+    mask: np.ndarray,
+    full_metrics: Mapping,
+    eval_cfg: Mapping,
+) -> dict:
+    """`evaluate` on the test windows kept by `mask`, plus `n_sessions` and `n_anomalies`.
+
+    Same function and bootstrap settings as the main table; pred and scores are the ones already
+    computed (threshold unchanged). An empty subset gives nan for every metric and a warning;
+    a subset with no anomaly goes through `evaluate`, which returns nan or 0 for those entries.
+    """
+    n_kept = int(mask.sum())
+    if n_kept == 0:
+        LOGGER.warning("dedup: no test window is unseen in train; dedup metrics are nan")
+        out = {key: float("nan") for key in full_metrics}
+    else:
+        boot = eval_cfg["bootstrap"]
+        out = evaluate(
+            y_true[mask],
+            pred[mask],
+            scores[mask],
+            eval_cfg["flag_rates"],
+            ci_metrics=boot["metrics"],
+            n_resamples=boot["n_resamples"],
+            seed=boot["seed"],
+            ci_level=boot["ci_level"],
+            block_length=boot["block_length"],
+        )
+        if int(y_true[mask].sum()) == 0:
+            LOGGER.warning("dedup: the unseen-in-train test subset has no anomaly")
+    out["n_sessions"] = n_kept
+    out["n_anomalies"] = int(y_true[mask].sum())
+    return out
 
 
 def strip_labels(windows: pd.DataFrame) -> pd.DataFrame:
@@ -48,11 +89,14 @@ def run_detector_only(
     threshold_cfg: Mapping,
     rule_threshold: float | None,
     eval_cfg: Mapping,
+    eval_mask: np.ndarray | None = None,
 ) -> MethodResult:
     """Fit on train (+ val for early stopping), score val and test, threshold, evaluate on test.
 
     A detector with `decision == "rule"` flags `score > rule_threshold` (trivial baselines,
     D-47fc); every other detector gets tau from the threshold policy applied to val scores.
+    `eval_mask` (one bool per test window, built from event ids only) adds a dedup view of the
+    test metrics (D-8293); it changes neither scores, threshold nor the main metrics.
     """
     train, val, test = (strip_labels(splits[s]) for s in ("train", "val", "test"))
     detector.fit(train, val)
@@ -87,6 +131,11 @@ def run_detector_only(
         ci_level=boot["ci_level"],
         block_length=boot["block_length"],
     )
+    dedup_metrics = None
+    if eval_mask is not None:
+        dedup_metrics = dedup_subset_metrics(
+            splits["test"]["label"].to_numpy(), pred, test_scores, eval_mask, metrics, eval_cfg
+        )
     return MethodResult(
         name=name,
         threshold_method=method,
@@ -101,4 +150,5 @@ def run_detector_only(
         metrics=metrics,
         val_diagnostics=val_diagnostics,
         test_diagnostics=test_diagnostics,
+        dedup_metrics=dedup_metrics,
     )
