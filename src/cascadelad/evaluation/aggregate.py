@@ -135,3 +135,82 @@ def load_runs(runs_dir: Path, methods: list[dict], ignore_keys: list[str]) -> li
     if errors:
         raise AggregationError(errors)
     return records
+
+
+TableKey = tuple[str, str, str]  # dataset, split, threshold_method
+
+
+def _same(a: dict | None, b: dict | None) -> bool:
+    """Equal metric dicts, NaN equal to NaN (evaluate() writes NaN score metrics without scores)."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def group_runs(
+    records: list[RunRecord], min_seeds: int
+) -> dict[TableKey, dict[str, list[RunRecord]]]:
+    """One table per dataset x split x threshold_method, one row (label) per method variant.
+
+    Each row needs at least `min_seeds` distinct seeds (S7-3) and no seed twice; all rows of a
+    table must share the same seeds, so methods are compared on the same splits.
+    """
+    errors: list[str] = []
+    groups: dict[TableKey, dict[str, list[RunRecord]]] = {}
+    for record in records:
+        key = (record.dataset, record.split, record.threshold_method)
+        groups.setdefault(key, {}).setdefault(record.label, []).append(record)
+    for key, table in groups.items():
+        where = " x ".join(key)
+        for label, runs in table.items():
+            runs.sort(key=lambda r: r.seed)
+            seeds = [r.seed for r in runs]
+            for seed in sorted({s for s in seeds if seeds.count(s) > 1}):
+                names = ", ".join(r.run_name for r in runs if r.seed == seed)
+                errors.append(f"{where} | {label}: seed {seed} appears more than once ({names})")
+            if len(set(seeds)) < min_seeds:
+                errors.append(f"{where} | {label}: {len(set(seeds))} seed(s) "
+                              f"{sorted(set(seeds))}, need at least {min_seeds}")  # fmt: skip
+        seed_sets = {label: sorted({r.seed for r in runs}) for label, runs in table.items()}
+        if len({tuple(s) for s in seed_sets.values()}) > 1:
+            listed = "; ".join(f"{label} {seeds}" for label, seeds in seed_sets.items())
+            errors.append(f"{where}: seeds differ between methods ({listed})")
+    if errors:
+        raise AggregationError(errors)
+    return groups
+
+
+def collect_baselines(records: list[RunRecord]) -> dict[tuple[str, str], dict[str, list[dict]]]:
+    """Trivial baselines per dataset x split (D-a813), taken once instead of once per run.
+
+    Every run with the same dataset, split and seed must carry the same baselines with
+    identical numbers. A baseline identical over all seeds keeps one dict; otherwise one dict
+    per seed, sorted by seed (a random split depends on the seed).
+    """
+    errors: list[str] = []
+    by_seed: dict[tuple[str, str], dict[int, RunRecord]] = {}
+    for record in records:
+        seeds = by_seed.setdefault((record.dataset, record.split), {})
+        first = seeds.setdefault(record.seed, record)
+        if first is record:
+            continue
+        for name in sorted(first.baselines.keys() | record.baselines.keys()):
+            if not _same(first.baselines.get(name), record.baselines.get(name)):
+                errors.append(f"{record.dataset} x {record.split} seed {record.seed}: baseline "
+                              f"{name} differs between {first.run_name} and "
+                              f"{record.run_name}")  # fmt: skip
+    out: dict[tuple[str, str], dict[str, list[dict]]] = {}
+    for key, seeds in by_seed.items():
+        ordered = [seeds[seed] for seed in sorted(seeds)]
+        names = list(dict.fromkeys(name for r in ordered for name in r.baselines))
+        table: dict[str, list[dict]] = {}
+        for name in names:
+            missing = [r.run_name for r in ordered if name not in r.baselines]
+            if missing:
+                errors.append(f"{' x '.join(key)}: baseline {name} missing in "
+                              f"{', '.join(missing)}")  # fmt: skip
+                continue
+            runs = [r.baselines[name] for r in ordered]
+            table[name] = runs[:1] if all(_same(run, runs[0]) for run in runs) else runs
+        out[key] = table
+    if errors:
+        raise AggregationError(errors)
+    return out

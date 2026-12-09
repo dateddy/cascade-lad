@@ -4,7 +4,12 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
-from cascadelad.evaluation.aggregate import AggregationError, load_runs
+from cascadelad.evaluation.aggregate import (
+    AggregationError,
+    collect_baselines,
+    group_runs,
+    load_runs,
+)
 
 IGNORE = ["seed", "run_name", "split.seed", "device", "overwrite", "paths"]
 
@@ -157,3 +162,122 @@ def test_all_errors_collected(tmp_path):
     with pytest.raises(AggregationError) as excinfo:
         load_runs(tmp_path, [{"label": "PCA", "runs": ["pca_s*"]}], IGNORE)
     assert len(excinfo.value.errors) == 2
+
+
+def load_three(tmp_path, label="PCA", prefix="pca", seeds=(0, 1, 2), **kwargs):
+    for seed in seeds:
+        make_run(tmp_path, f"{prefix}_s{seed}", seed=seed, f1=0.1 * (seed + 1), **kwargs)
+    return [{"label": label, "runs": [f"{prefix}_s*"]}]
+
+
+def test_three_seeds_grouped(tmp_path):
+    records = load_runs(tmp_path, load_three(tmp_path), IGNORE)
+    groups = group_runs(records, min_seeds=3)
+    assert list(groups) == [("hdfs", "chrono", "val_percentile")]
+    runs = groups[("hdfs", "chrono", "val_percentile")]["PCA"]
+    assert [r.seed for r in runs] == [0, 1, 2]
+
+
+def test_two_seeds_fails(tmp_path):
+    records = load_runs(tmp_path, load_three(tmp_path, seeds=(0, 1)), IGNORE)
+    with pytest.raises(AggregationError) as excinfo:
+        group_runs(records, min_seeds=3)
+    assert "PCA" in errors_of(excinfo) and "2 seed" in errors_of(excinfo)
+
+
+def test_duplicate_seed_fails(tmp_path):
+    methods = load_three(tmp_path)
+    make_run(tmp_path, "pca_again_s2", seed=2)
+    methods[0]["runs"].append("pca_again_s2")
+    records = load_runs(tmp_path, methods, IGNORE)
+    with pytest.raises(AggregationError) as excinfo:
+        group_runs(records, min_seeds=3)
+    assert "seed 2" in errors_of(excinfo)
+
+
+def test_seed_sets_differ_fails(tmp_path):
+    methods = load_three(tmp_path)
+    methods += load_three(tmp_path, label="DeepLog", prefix="dl", seeds=(0, 1, 3), model="deeplog")
+    records = load_runs(tmp_path, methods, IGNORE)
+    with pytest.raises(AggregationError) as excinfo:
+        group_runs(records, min_seeds=3)
+    assert "seeds differ" in errors_of(excinfo)
+
+
+def test_eos_variant_kept_apart(tmp_path):
+    methods = load_three(tmp_path, label="DeepLog", prefix="dl", model="deeplog")
+    methods += load_three(
+        tmp_path, label="DeepLog+eos", prefix="dleos", model="deeplog", extra={"eos": True}
+    )
+    groups = group_runs(load_runs(tmp_path, methods, IGNORE), min_seeds=3)
+    table = groups[("hdfs", "chrono", "val_percentile")]
+    assert list(table) == ["DeepLog", "DeepLog+eos"]
+    assert all(len(runs) == 3 for runs in table.values())
+
+
+def test_threshold_methods_make_separate_tables(tmp_path):
+    methods = load_three(tmp_path)
+    methods += load_three(tmp_path, label="PCA flag", prefix="pcaf", threshold_method="flag_rate")
+    groups = group_runs(load_runs(tmp_path, methods, IGNORE), min_seeds=3)
+    assert set(groups) == {
+        ("hdfs", "chrono", "val_percentile"),
+        ("hdfs", "chrono", "flag_rate"),
+    }
+
+
+def test_baselines_deduplicated(tmp_path):
+    methods = load_three(tmp_path)
+    methods += load_three(tmp_path, label="DeepLog", prefix="dl", model="deeplog")
+    baselines = collect_baselines(load_runs(tmp_path, methods, IGNORE))
+    assert list(baselines) == [("hdfs", "chrono")]
+    table = baselines[("hdfs", "chrono")]
+    assert list(table) == ["always_anomaly", "unseen_sequence"]
+    assert [run["f1"] for run in table["always_anomaly"]] == [0.05]
+
+
+def test_baselines_vary_by_seed_kept_per_seed(tmp_path):
+    for seed in (0, 1, 2):
+        make_run(
+            tmp_path,
+            f"pca_r{seed}",
+            seed=seed,
+            split="random",
+            baselines={"always_anomaly": baseline_metrics(0.01 * (seed + 1))},
+        )
+    records = load_runs(tmp_path, [{"label": "PCA", "runs": ["pca_r*"]}], IGNORE)
+    runs = collect_baselines(records)[("hdfs", "random")]["always_anomaly"]
+    assert [run["f1"] for run in runs] == pytest.approx([0.01, 0.02, 0.03])
+
+
+def test_baselines_conflict_fails(tmp_path):
+    methods = load_three(tmp_path)
+    make_run(tmp_path, "dl_s0", seed=0, model="deeplog",
+             baselines={"always_anomaly": baseline_metrics(0.06),
+                        "unseen_sequence": baseline_metrics(0.3)})  # fmt: skip
+    methods.append({"label": "DeepLog", "runs": ["dl_s0"]})
+    with pytest.raises(AggregationError) as excinfo:
+        collect_baselines(load_runs(tmp_path, methods, IGNORE))
+    assert "always_anomaly" in errors_of(excinfo) and "seed 0" in errors_of(excinfo)
+
+
+def test_baselines_missing_in_one_run_fails(tmp_path):
+    methods = load_three(tmp_path)
+    make_run(tmp_path, "dl_s0", seed=0, model="deeplog",
+             baselines={"always_anomaly": baseline_metrics(0.05)})  # fmt: skip
+    methods.append({"label": "DeepLog", "runs": ["dl_s0"]})
+    with pytest.raises(AggregationError) as excinfo:
+        collect_baselines(load_runs(tmp_path, methods, IGNORE))
+    assert "unseen_sequence" in errors_of(excinfo)
+
+
+def test_baselines_with_nan_metric_still_deduplicated(tmp_path):
+    nan_baseline = baseline_metrics(0.05)
+    nan_baseline["test"]["au_pr"] = float("nan")
+    methods = []
+    for prefix, model in (("pca", "pca"), ("dl", "deeplog")):
+        for seed in (0, 1, 2):
+            make_run(tmp_path, f"{prefix}_s{seed}", seed=seed, model=model,
+                     baselines={"always_anomaly": nan_baseline})  # fmt: skip
+        methods.append({"label": prefix, "runs": [f"{prefix}_s*"]})
+    table = collect_baselines(load_runs(tmp_path, methods, IGNORE))[("hdfs", "chrono")]
+    assert len(table["always_anomaly"]) == 1
