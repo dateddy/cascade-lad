@@ -273,3 +273,15 @@ Why: User 2026-12-09: retuning PCA's threshold after seeing test F1 breaks invar
 ## D-6997 · 2026-12-09 · parsing · diag/pca-hdfs-random
 No mask for HDFS blk-list delete lines; Drain config unchanged for Stage 7.
 Why: User 2026-12-09: full HDFS chrono test <UNK> rate is only 0.06% (E-ba2e); a mask would change the cache key and invalidate the runs already made.
+
+## D-133c · 2026-12-09 · aggregation · main
+aggregate_results reads runs only from an explicit list in configs/aggregate.yaml: entries {label, runs: [name or glob]}; group key = dataset x split x label x threshold_method. Any selected run that is dirty, has data.max_lines != null, lacks metrics.json, or differs from its group's config apart from ignored keys (seed, run_name, ...) makes the script FAIL.
+Why: User 2026-12-09: scanning runs/ would always FAIL on dev/dirty runs; deeplog_chrono and deeplog_chrono_eos share model/split/threshold, so a label is needed to keep variants apart.
+
+## D-a813 · 2026-12-09 · aggregation · main
+Trivial baselines (metrics.json baselines.<name>, threshold rule) appear as one row per dataset x split, in their own table with threshold: rule. Their numbers must be identical in every selected run with the same dataset, split and seed, otherwise FAIL. The >=3-seed rule does not apply to baselines.
+Why: User 2026-12-09: baselines are deterministic per split; repeating them per method/seed would only duplicate them.
+
+## D-6a74 · 2026-12-09 · aggregation · main
+Reported paper numbers live in configs/reported/<dataset>.yaml ({method, source, split, metrics}); shipped empty with a schema comment, filled by the user; printed in a separate table with a source column, never averaged with our runs.
+Why: User 2026-12-09: avoid figures recalled from memory; S7-4.
