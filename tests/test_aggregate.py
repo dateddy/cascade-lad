@@ -6,6 +6,7 @@ from omegaconf import OmegaConf
 
 from cascadelad.evaluation.aggregate import (
     AggregationError,
+    aggregate,
     collect_baselines,
     group_runs,
     load_runs,
@@ -281,3 +282,120 @@ def test_baselines_with_nan_metric_still_deduplicated(tmp_path):
         methods.append({"label": prefix, "runs": [f"{prefix}_s*"]})
     table = collect_baselines(load_runs(tmp_path, methods, IGNORE))[("hdfs", "chrono")]
     assert len(table["always_anomaly"]) == 1
+
+
+def write_reported(path: Path, dataset: str, entries: list[dict]) -> Path:
+    OmegaConf.save(OmegaConf.create({"dataset": dataset, "reported": entries}), path)
+    return path
+
+
+def agg_cfg(tmp_path, methods, reported_files=()) -> dict:
+    return {
+        "runs_dir": str(tmp_path / "runs"),
+        "output_dir": str(tmp_path / "out"),
+        "min_seeds": 3,
+        "decimals": 4,
+        "std_ddof": 1,
+        "ignore_config_keys": IGNORE,
+        "reported_files": [str(p) for p in reported_files],
+        "methods": methods,
+    }
+
+
+def write_tables(tmp_path, methods=None, reported_files=()) -> str:
+    runs = tmp_path / "runs"
+    if methods is None:
+        methods = load_three(runs)
+    paths = aggregate(agg_cfg(tmp_path, methods, reported_files))
+    assert paths == [tmp_path / "out" / "hdfs.md"]
+    return paths[0].read_text(encoding="utf-8")
+
+
+def row(text: str, method: str) -> list[str]:
+    for line in text.splitlines():
+        if line.startswith(f"| {method} |"):
+            return [cell.strip() for cell in line.strip("|").split("|")]
+    raise AssertionError(f"no row for {method}")
+
+
+def test_mean_std_values(tmp_path):
+    text = write_tables(tmp_path)
+    cells = row(text, "PCA")
+    assert cells[3] == "0.2000 ± 0.1000"  # method, P, R, F1
+    assert cells[1] == "0.6000 ± 0.0000"
+
+
+def test_au_pr_and_recall_at_columns_present(tmp_path):
+    text = write_tables(tmp_path)
+    header = next(line for line in text.splitlines() if line.startswith("| method | P |"))
+    assert "| F1 |" in header and "| AU-PR |" in header
+    assert "| R@10% |" in header and "| R@20% |" in header
+
+
+def test_header_dataset_split_seeds_threshold(tmp_path):
+    text = write_tables(tmp_path)
+    assert "dataset: hdfs | split: chrono | seeds: 0,1,2 | threshold: val_percentile" in text
+    assert "dataset: hdfs | split: chrono | seeds: 0,1,2 | threshold: rule" in text
+
+
+def test_baseline_rows_single_value(tmp_path):
+    text = write_tables(tmp_path)
+    assert row(text, "always_anomaly")[3] == "0.0500"
+    assert row(text, "unseen_sequence")[3] == "0.3000"
+
+
+def test_reported_rows_separate_not_averaged(tmp_path):
+    entry = {"method": "PaperA", "source": "A et al. 2020, Table 3", "split": "random 80/20",
+             "metrics": {"f1": 0.99}}  # fmt: skip
+    hdfs = write_reported(tmp_path / "hdfs.yaml", "hdfs", [entry])
+    bgl = write_reported(tmp_path / "bgl.yaml", "bgl", [{**entry, "method": "PaperBGL"}])
+    text = write_tables(tmp_path, reported_files=[hdfs, bgl])
+    assert row(text, "PCA")[3] == "0.2000 ± 0.1000"
+    assert row(text, "PaperA")[1:] == ["A et al. 2020, Table 3", "random 80/20", "0.9900"]
+    assert text.index("PaperA") > text.index("| PCA |")
+    assert "reported in papers, not reproduced, never averaged" in text
+    assert "PaperBGL" not in text
+
+
+def test_reported_entry_missing_source_fails(tmp_path):
+    entry = {"method": "PaperA", "split": "random", "metrics": {"f1": 0.9}}
+    hdfs = write_reported(tmp_path / "hdfs.yaml", "hdfs", [entry])
+    with pytest.raises(AggregationError) as excinfo:
+        write_tables(tmp_path, reported_files=[hdfs])
+    assert "source" in errors_of(excinfo)
+
+
+def test_ci_table_one_row_per_seed(tmp_path):
+    text = write_tables(tmp_path)
+    assert "ci: 95% circular block bootstrap" in text
+    seeds = [line.split("|")[2].strip() for line in text.splitlines()
+             if line.startswith("| PCA | ") and "[" in line]  # fmt: skip
+    assert seeds == ["0", "1", "2"]
+
+
+def test_two_seeds_fails_in_aggregate(tmp_path):
+    methods = load_three(tmp_path / "runs", seeds=(0, 1))
+    with pytest.raises(AggregationError):
+        aggregate(agg_cfg(tmp_path, methods))
+    assert not (tmp_path / "out").exists()
+
+
+def test_no_runs_selected_fails(tmp_path):
+    (tmp_path / "runs").mkdir()
+    with pytest.raises(AggregationError) as excinfo:
+        aggregate(agg_cfg(tmp_path, []))
+    assert "no run" in errors_of(excinfo)
+
+
+def test_ci_level_mismatch_fails(tmp_path):
+    runs = tmp_path / "runs"
+    methods = load_three(runs)
+    methods += load_three(runs, label="DeepLog", prefix="dl", model="deeplog")
+    for seed in (0, 1, 2):  # the whole DeepLog label at 90%, so load_runs passes
+        cfg_path = runs / f"dl_s{seed}" / "config.yaml"
+        cfg = OmegaConf.load(cfg_path)
+        cfg.evaluation.bootstrap.ci_level = 0.9
+        OmegaConf.save(cfg, cfg_path)
+    with pytest.raises(AggregationError) as excinfo:
+        aggregate(agg_cfg(tmp_path, methods))
+    assert "ci_level" in errors_of(excinfo)
