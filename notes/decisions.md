@@ -285,3 +285,7 @@ Why: User 2026-12-09: baselines are deterministic per split; repeating them per 
 ## D-6a74 · 2026-12-09 · aggregation · main
 Reported paper numbers live in configs/reported/<dataset>.yaml ({method, source, split, metrics}); shipped empty with a schema comment, filled by the user; printed in a separate table with a source column, never averaged with our runs.
 Why: User 2026-12-09: avoid figures recalled from memory; S7-4.
+
+## D-50cd · 2026-12-09 · scope · feat/s7-aggregate-results
+tests/snapshots/metric_table.md: format_table prints TP/FP/FN/TN over several seeds as the mean only (1 decimal, COUNT_MEAN_DECIMALS), no std; snapshot pca row updated to 8.0 | 4.0 | 2.0 | 86.0. Change made after the plan on feat/s7-aggregate-results.
+Why: User 2026-12-09: count columns showed 8.0000 ± 0.0000; drop the std for counts.

@@ -31,6 +31,7 @@ _FIXED_COLUMNS = (
 _SHORT = dict((key, name) for name, key in _FIXED_COLUMNS)
 NO_SEED = "-"
 REPORTED_MISSING = "-"  # metric a paper does not report
+COUNT_MEAN_DECIMALS = 1  # TP/FP/FN/TN over several seeds print as a mean, without std
 
 
 def _rate_key(rate: float) -> str:
@@ -77,6 +78,8 @@ def _cell(values: list[float], decimals: int, ddof: int, integer: bool) -> str:
         return NA
     if arr.size == 1:
         return str(int(arr[0])) if integer else f"{arr[0]:.{decimals}f}"
+    if integer:  # counts over seeds: mean only, the std of a count adds noise, not information
+        return f"{arr.mean():.{COUNT_MEAN_DECIMALS}f}"
     if arr.size <= ddof:
         raise ValueError(f"need more than ddof={ddof} seeds to compute a std, got {arr.size}")
     return f"{arr.mean():.{decimals}f} {STD_SIGN} {arr.std(ddof=ddof):.{decimals}f}"
@@ -100,7 +103,8 @@ def format_table(
 ) -> str:
     """Markdown table, one row per method. A method maps to one metric dict per seed.
 
-    One seed prints plain values; several seeds print mean ± std (std uses `ddof`).
+    One seed prints plain values; several seeds print mean ± std (std uses `ddof`), except
+    the counts TP/FP/FN/TN, which print the mean only.
     """
     columns = [
         *_FIXED_COLUMNS,

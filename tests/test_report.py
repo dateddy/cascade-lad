@@ -94,6 +94,12 @@ def test_multi_seed_mean_std_ddof1():
     assert "0.7000 ± 0.2000" in line  # mean 0.7, sample std (ddof=1) 0.2
 
 
+def test_multi_seed_counts_mean_without_std():
+    rows = {"m": [{**_row(), "tp": 8}, {**_row(), "tp": 9}, {**_row(), "tp": 9}]}
+    line = format_table(rows, **KW).splitlines()[4]
+    assert line.endswith("| 8.7 | 4.0 | 2.0 | 86.0 |")  # mean only, one decimal, no std
+
+
 def test_ddof_is_configurable():
     rows = {"m": [{**_row(), "f1": 0.5}, {**_row(), "f1": 0.9}]}
     line = format_table(rows, **{**KW, "ddof": 0}).splitlines()[4]
