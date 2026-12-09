@@ -23,7 +23,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 ## G3: max_lines path (D-d7e1)
 - [x] `max_lines` null by default, dev slice config, `[data]` prints it. (0695b41, D-7e94)
 - [x] Write `data.max_lines` to `metrics.json` (when `metrics.json` exists, Stage 4/5). (D-346d) (e6796cc)
-- [ ] Stage 7 aggregation script rejects runs with `max_lines != null`. (D-346d)
+- [x] Stage 7 aggregation script rejects runs with `max_lines != null`. (D-346d) (9478fb0)
 - [x] Loader test with `max_lines: None` reading every fixture line. (D-cd49) (5601dd9)
 - [x] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory 2.67 GB, cold run E-ba2e 2026-12-09.
 
