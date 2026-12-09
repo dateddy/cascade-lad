@@ -37,7 +37,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [ ] Whether to run the contamination ablation stays open; needs the user's yes (invariant 3). (D-bf45)
 - [x] BGL test `<UNK>` 46.6%: Drain split vs new events. Result: new events (>= 98.5%), kept as drift for RQ4; `drain_bgl.yaml` unchanged. (D-6cb8, docs/bgl_unk_investigation.md)
 - [ ] On full HDFS, correlation between `<UNK>` in a test session and its label; if present report F1 with and without `<UNK>`. RQ4 needs real log evolution (BGL or synthetic changes). (D-149b)
-- [ ] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7.
+- [x] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7. Decided: no mask (full HDFS chrono test `<UNK>` 0.06%).
 - [ ] Stage 7, HDFS: dedup measurement (spec 5.3), reported next to the other metrics, not instead of them: metrics on the test sessions whose event sequence is not in train; splits and thresholds unchanged. Measured 2026-12-01 on full HDFS chrono (no labels read): 97.7% of 115,013 test sessions match a train sequence exactly, 98.5% match a train count vector. Decided (D-8293): every method, count vector, evaluation side. Open: random split too. Report with bootstrap CI (few sessions left).
 - [x] BGL loader (`label_granularity: "line"`, `grouping.mode: fixed`); full prepare logs test 9,497 windows / 805 anomalous (S7-2). (D-cfbf, D-4141) (42edb01, 0353135)
 - [x] PCA sanity check on full HDFS random split (diagnostic, like S6-6; never in results/). Random F1 0.736, oracle 0.864: code fine (E-9ae0, docs/pca_hdfs_check.md). (D-06d2)
