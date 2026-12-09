@@ -42,6 +42,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [x] BGL loader (`label_granularity: "line"`, `grouping.mode: fixed`); full prepare logs test 9,497 windows / 805 anomalous (S7-2). (D-cfbf, D-4141) (42edb01, 0353135)
 - [x] PCA sanity check on full HDFS random split (diagnostic, like S6-6; never in results/). Random F1 0.736, oracle 0.864: code fine (E-9ae0, docs/pca_hdfs_check.md). (D-06d2)
 - [ ] Threats-to-validity note on val skew from purge, for every val-based threshold (PCA and DeepLog). (D-06d2)
+- [ ] Stage 7: flag_rate secondary rows (labeled, every method; needs a run per method with threshold=flag_rate, or both policies in one run). Deferred. (D-06d2, D-926e)
 - [ ] Thunderbird loader (same pattern, first 10M lines). (D-cfbf)
 - [x] After Stage 6: choose the threshold tie rule (and POT usability) from PCA + DeepLog val scores only, one rule for all methods, fixed before Stage 7 test evaluation. Evidence: E-420b PCA val 2 distinct scores, p99 val flag 0.26%, POT n_t=1. (D-a195, superseded by D-f7a6) (26d903b)
 

@@ -13,6 +13,7 @@ import pandas as pd
 
 from cascadelad.detectors import get_detector
 from cascadelad.detectors.base import Detector
+from cascadelad.evaluation.dedup import unseen_count_vector_mask
 from cascadelad.evaluation.report import format_ci_table, format_table
 from cascadelad.methods.detector_only import RULE, MethodResult, run_detector_only
 from cascadelad.methods.outputs import metrics_json, scores_frame
@@ -79,8 +80,17 @@ def run_pipeline(
         },
     )
 
+    # Dedup view (D-8293): built once from event ids only, shared by every method.
+    dedup_mask = None
+    if cfg["evaluation"].get("dedup", False):
+        dedup_mask = unseen_count_vector_mask(
+            splits["train"]["event_ids"], splits["test"]["event_ids"]
+        )
+
     results: dict[str, MethodResult] = {
-        name: run_detector_only(name, det, splits, policy, rules[name], cfg["evaluation"])
+        name: run_detector_only(
+            name, det, splits, policy, rules[name], cfg["evaluation"], eval_mask=dedup_mask
+        )
         for name, det in detectors.items()
     }
 
@@ -114,6 +124,29 @@ def run_pipeline(
         "\n%s",
         format_ci_table(rows, ci_level=ev["bootstrap"]["ci_level"], **common),
     )
+    if dedup_mask is not None:
+        primary_dedup = results[primary].dedup_metrics
+        logger.info(
+            "dedup: kept %d of %d test sessions (%d anomalous)",
+            primary_dedup["n_sessions"],
+            len(dedup_mask),
+            primary_dedup["n_anomalies"],
+        )
+        dedup_rows = {name: [res.dedup_metrics] for name, res in results.items()}
+        dedup_common = {
+            **common,
+            "split": f"{common['split']} (dedup: count vector unseen in train)",
+        }
+        logger.info(
+            "\n%s",
+            format_table(
+                dedup_rows, threshold=threshold_label, ddof=ev["std_ddof"], **dedup_common
+            ),
+        )
+        logger.info(
+            "\n%s",
+            format_ci_table(dedup_rows, ci_level=ev["bootstrap"]["ci_level"], **dedup_common),
+        )
 
     run_dir = Path(run_dir)
     metrics = metrics_json(

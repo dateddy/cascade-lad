@@ -8,3 +8,6 @@ defaults:
   - override /baselines: trivial
 
 note: baseline_hdfs_pca
+
+evaluation:
+  dedup: true  # D-8293
