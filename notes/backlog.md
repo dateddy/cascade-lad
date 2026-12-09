@@ -25,7 +25,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [x] Write `data.max_lines` to `metrics.json` (when `metrics.json` exists, Stage 4/5). (D-346d) (e6796cc)
 - [ ] Stage 7 aggregation script rejects runs with `max_lines != null`. (D-346d)
 - [x] Loader test with `max_lines: None` reading every fixture line. (D-cd49) (5601dd9)
-- [ ] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory still not measured.
+- [x] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory 2.67 GB, cold run E-ba2e 2026-12-09.
 
 ## Stage 4-6: decide at the stage, after explanation (D-cbb3)
 - [x] Unit of evaluation: the group (D-6141). (Stage 5)
