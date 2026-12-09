@@ -25,7 +25,7 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [x] Write `data.max_lines` to `metrics.json` (when `metrics.json` exists, Stage 4/5). (D-346d) (e6796cc)
 - [ ] Stage 7 aggregation script rejects runs with `max_lines != null`. (D-346d)
 - [x] Loader test with `max_lines: None` reading every fixture line. (D-cd49) (5601dd9)
-- [ ] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory still not measured.
+- [x] Run the full-HDFS prepare once through `ex`, machine otherwise idle, record time and peak memory (estimate ~5.3 GB on 7.7 GB RAM: OOM risk). Only when the user says go. (D-cd49) Time done (8 min 50 s cold, no OOM; docs/full_hdfs_prepare.md); peak memory 2.67 GB, cold run E-ba2e 2026-12-09.
 
 ## Stage 4-6: decide at the stage, after explanation (D-cbb3)
 - [x] Unit of evaluation: the group (D-6141). (Stage 5)
@@ -37,9 +37,11 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [ ] Whether to run the contamination ablation stays open; needs the user's yes (invariant 3). (D-bf45)
 - [x] BGL test `<UNK>` 46.6%: Drain split vs new events. Result: new events (>= 98.5%), kept as drift for RQ4; `drain_bgl.yaml` unchanged. (D-6cb8, docs/bgl_unk_investigation.md)
 - [ ] On full HDFS, correlation between `<UNK>` in a test session and its label; if present report F1 with and without `<UNK>`. RQ4 needs real log evolution (BGL or synthetic changes). (D-149b)
-- [ ] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7.
+- [x] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7. Decided: no mask (full HDFS chrono test `<UNK>` 0.06%).
 - [ ] Stage 7, HDFS: dedup measurement (spec 5.3), reported next to the other metrics, not instead of them: metrics on the test sessions whose event sequence is not in train; splits and thresholds unchanged. Measured 2026-12-01 on full HDFS chrono (no labels read): 97.7% of 115,013 test sessions match a train sequence exactly, 98.5% match a train count vector. Decided (D-8293): every method, count vector, evaluation side. Open: random split too. Report with bootstrap CI (few sessions left).
 - [x] BGL loader (`label_granularity: "line"`, `grouping.mode: fixed`); full prepare logs test 9,497 windows / 805 anomalous (S7-2). (D-cfbf, D-4141) (42edb01, 0353135)
+- [x] PCA sanity check on full HDFS random split (diagnostic, like S6-6; never in results/). Random F1 0.736, oracle 0.864: code fine (E-9ae0, docs/pca_hdfs_check.md). (D-06d2)
+- [ ] Threats-to-validity note on val skew from purge, for every val-based threshold (PCA and DeepLog). (D-06d2)
 - [ ] Thunderbird loader (same pattern, first 10M lines). (D-cfbf)
 - [x] After Stage 6: choose the threshold tie rule (and POT usability) from PCA + DeepLog val scores only, one rule for all methods, fixed before Stage 7 test evaluation. Evidence: E-420b PCA val 2 distinct scores, p99 val flag 0.26%, POT n_t=1. (D-a195, superseded by D-f7a6) (26d903b)
 

@@ -35,21 +35,23 @@ Consequences to keep in mind:
 |-----|-------------|------------------------:|----------------------------------:|
 | `2026-11-25_hdfs_deeplog_random_seed0` (E-99e4) | miss | 1 min 13 s | **8 min 50 s** |
 | `2026-11-25_hdfs_deeplog_chrono_seed0` (E-3f31) | hit  | 1 min 45 s | 4 min 24 s |
+| `2026-12-09_hdfs_pca_chrono_seed0` (E-ba2e)      | miss | 1 min 42 s | **7 min 44 s** |
 | later runs (processed cache hit)                 | not run | not run | 11–12 s |
 
-Drain parse with `fit_on=stream` over the full log took about 6 min 50 s. The load reported
+Drain parse with `fit_on=stream` over the full log took about 6 min 50 s (E-99e4) and 5 min 27 s
+(E-ba2e, parse through grouping and split, from the `cache miss` line to `[data]`). The load reported
 `0 extra from multi-block lines`: no line in HDFS_v1 names two different blocks.
 
 ## Peak memory
 
-**Not measured.** None of the runs recorded peak RSS (`ex` does not store it, and `run.log` has no
-memory line).
+**Measured 2026-12-09 (E-ba2e, `2026-12-09_hdfs_pca_chrono_seed0`): 2.67 GB peak working set** of the
+Python process for a cold run (parse and processed caches both missed because the hash of
+`src/cascadelad/data/` had changed). The run covered load, Drain parse, grouping, split, vocab,
+PCA fit and evaluation; the whole `ex` command took 8 min 38 s, git tree clean (c03385d).
 
-What is known:
-- Estimate from 2026-11-05 (D-cd49): 1M lines peak at 0.47 GB, extrapolated to about 5.3 GB for
-  11.2M lines on a 7.7 GB machine.
-- All four full-HDFS runs finished without OOM, including the cold one (parse cache miss).
+Method: a PowerShell loop read `PeakWorkingSet64` (the OS-kept peak) of every `python` process
+started after it, every 0.5 s, and kept the maximum per process. The other processes (`ex`, `uv`)
+stayed under 0.1 GB. The machine was otherwise idle.
 
-To measure it, run a cold prepare once with the machine otherwise idle (the processed and parsed
-caches for this config must be missing, or set a new `paths.processed_dir` / `parser.parsed_dir`) and
-record the peak working set of the Python process.
+This is about half the earlier estimate of 5.3 GB (D-cd49: 1M lines peak 0.47 GB, extrapolated
+linearly to 11.2M lines), so a full-HDFS prepare fits in the 7.7 GB of this machine with room to spare.

@@ -1,0 +1,11 @@
+# @package _global_
+# Diagnostic only (D-06d2): PCA on the random split, never in results/.
+defaults:
+  - override /dataset: hdfs
+  - override /parser: drain
+  - override /split: random
+  - override /vocab: default
+  - override /model: pca
+  - override /baselines: trivial
+
+note: baseline_hdfs_pca_random

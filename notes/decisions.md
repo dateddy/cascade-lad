@@ -265,3 +265,11 @@ Why: Deviation from the user's recommendation 2026-12-03: parsing.source_hash() 
 ## D-6cb8 · 2026-12-03 · parsing · feat/bgl-unk-investigation
 BGL test <UNK> (46.6% events, 51.6% windows) accepted as log drift (RQ4); configs/parser/drain_bgl.yaml unchanged (D-e62a stays). Report: docs/bgl_unk_investigation.md, run E-7c6c.
 Why: User 2026-12-03 chose option (i): >=98.5% of UNK events are new message types, Drain splitting explains at most 1.3%; best-case parser change moves test UNK only 46.6% -> 45.9% of events, 51.6% -> 51.4% of windows.
+
+## D-06d2 · 2026-12-09 · evaluation · docs/hdfs-peak-memory
+PCA keeps the val_percentile threshold (D-f7a6) as main result (full-HDFS chrono E-ba2e F1 0.047). Tables show AU-PR and R@10%/R@20% next to F1; a flag_rate row is only secondary, labeled, for every method. Add a diagnostic PCA check on the random split (never in results/). Threat to validity: purge skews val to short-lived blocks, so val scores may not represent test.
+Why: User 2026-12-09: retuning PCA's threshold after seeing test F1 breaks invariant 5; the cascade uses top-rho ranking, not the threshold.
+
+## D-6997 · 2026-12-09 · parsing · diag/pca-hdfs-random
+No mask for HDFS blk-list delete lines; Drain config unchanged for Stage 7.
+Why: User 2026-12-09: full HDFS chrono test <UNK> rate is only 0.06% (E-ba2e); a mask would change the cache key and invalidate the runs already made.
