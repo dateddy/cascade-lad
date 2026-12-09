@@ -40,7 +40,8 @@ Dropped without re-audit (D-ffc3): A9, C (G2), B6 (G3), G4, G5, G6.
 - [ ] HDFS_2k: 24 of 26 test `<UNK>` are benign blk-list delete lines; consider a mask before Stage 7.
 - [ ] Stage 7, HDFS: dedup measurement (spec 5.3), reported next to the other metrics, not instead of them: metrics on the test sessions whose event sequence is not in train; splits and thresholds unchanged. Measured 2026-12-01 on full HDFS chrono (no labels read): 97.7% of 115,013 test sessions match a train sequence exactly, 98.5% match a train count vector. Decided (D-8293): every method, count vector, evaluation side. Open: random split too. Report with bootstrap CI (few sessions left).
 - [x] BGL loader (`label_granularity: "line"`, `grouping.mode: fixed`); full prepare logs test 9,497 windows / 805 anomalous (S7-2). (D-cfbf, D-4141) (42edb01, 0353135)
-- [ ] PCA sanity check on full HDFS random split (diagnostic, like S6-6; never in results/); threats-to-validity note on val skew from purge. (D-06d2)
+- [x] PCA sanity check on full HDFS random split (diagnostic, like S6-6; never in results/). Random F1 0.736, oracle 0.864: code fine (E-9ae0, docs/pca_hdfs_check.md). (D-06d2)
+- [ ] Threats-to-validity note on val skew from purge, for every val-based threshold (PCA and DeepLog). (D-06d2)
 - [ ] Thunderbird loader (same pattern, first 10M lines). (D-cfbf)
 - [x] After Stage 6: choose the threshold tie rule (and POT usability) from PCA + DeepLog val scores only, one rule for all methods, fixed before Stage 7 test evaluation. Evidence: E-420b PCA val 2 distinct scores, p99 val flag 0.26%, POT n_t=1. (D-a195, superseded by D-f7a6) (26d903b)
 
