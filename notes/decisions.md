@@ -289,3 +289,19 @@ Why: User 2026-12-09: avoid figures recalled from memory; S7-4.
 ## D-50cd · 2026-12-09 · scope · feat/s7-aggregate-results
 tests/snapshots/metric_table.md: format_table prints TP/FP/FN/TN over several seeds as the mean only (1 decimal, COUNT_MEAN_DECIMALS), no std; snapshot pca row updated to 8.0 | 4.0 | 2.0 | 86.0. Change made after the plan on feat/s7-aggregate-results.
 Why: User 2026-12-09: count columns showed 8.0000 ± 0.0000; drop the std for counts.
+
+## D-dc7e · 2026-12-10 · evaluation · feat/stage-7-baselines
+HDFS dedup view (D-8293) is implemented and reviewed before any Stage 7 run; every HDFS run (PCA, DeepLog, chrono and random) writes test_dedup.* itself. Switch evaluation.dedup, true in the HDFS experiment YAMLs.
+Why: User 2026-12-10: avoids rerunning ~10 h of CPU runs or a post-hoc script.
+
+## D-926e · 2026-12-10 · evaluation · feat/stage-7-baselines
+flag_rate secondary rows (D-06d2) are deferred to the backlog; Stage 7 tables show AU-PR, R@10%, R@20% next to the main-threshold metrics.
+Why: User 2026-12-10: a flag_rate row needs extra runs per method (DeepLog ~10 h).
+
+## D-7c4e · 2026-12-10 · experiments · feat/stage-7-baselines
+DeepLog HDFS random split: 1 seed (seed 0), comparison only, never in results/ main tables.
+Why: User 2026-12-10: ~4 h per seed; aggregate needs 3 seeds so it is not listed.
+
+## D-7d60 · 2026-12-10 · scope · feat/stage-7-baselines
+Stage 6 item 'user reviewed the model and scoring code line by line' is done.
+Why: User 2026-12-10 confirmed the review.

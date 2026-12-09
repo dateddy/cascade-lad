@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /model: pca
+  - override /baselines: trivial
+
+note: baseline_bgl_pca

@@ -157,7 +157,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 - **S6-5** `<UNK>` is never inside top-g; `scores.parquet` has `n_outside_topg` and `n_unk`, with `n_unk <= n_outside_topg`.
 - **S6-6** (Recorded check, not a unit test) Reproduction check (spec Section 4.4, D-0a1b): full HDFS with `split.mode=random`, top-g rule with g chosen by test F1 over g = 2…10 as in LogADEmpirical: F1 within ±0.05 of the published 0.908 (P 0.835, R 0.994; Le & Zhang 2022, Table 4). Diagnostic only, never in `results/` tables. The label-free result (default threshold) and the chronological result are logged next to it.
 - Val top-g accuracy on normal sequences is close to what the DeepLog paper reports.
-- The user has reviewed the model and scoring code line by line.
+- The user has reviewed the model and scoring code line by line. (done 2026-12-10, D-7d60)
 
 ## Stage 7: Scale up
 - Full HDFS_v1 in both split modes; record parse and train time.
