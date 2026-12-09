@@ -30,6 +30,7 @@ _FIXED_COLUMNS = (
 )
 _SHORT = dict((key, name) for name, key in _FIXED_COLUMNS)
 NO_SEED = "-"
+REPORTED_MISSING = "-"  # metric a paper does not report
 
 
 def _rate_key(rate: float) -> str:
@@ -120,6 +121,33 @@ def format_table(
             for _, key in columns
         ]
         lines.append("| " + " | ".join([method, *cells]) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def format_reported_table(entries: list[dict], *, dataset: str, decimals: int) -> str:
+    """Markdown table of numbers reported in papers (S7-4), one row per entry.
+
+    Each entry is {method, source, split, metrics}. These rows are printed as given, with their
+    source, and are never mixed into `format_table` rows. Only metric columns that at least one
+    entry reports are shown; a metric an entry does not report prints REPORTED_MISSING.
+    """
+    if not entries:
+        return ""
+    columns = [(name, key) for name, key in _FIXED_COLUMNS
+               if any(key in entry["metrics"] for entry in entries)]  # fmt: skip
+    header = ["method", "source", "split", *(name for name, _ in columns)]
+    lines = [
+        f"dataset: {dataset} | reported in papers, not reproduced, never averaged",
+        "",
+        "| " + " | ".join(header) + " |",
+        "|" + "|".join(["---"] * 3 + ["---:"] * len(columns)) + "|",
+    ]
+    for entry in entries:
+        metrics = entry["metrics"]
+        cells = [entry["method"], entry["source"], entry["split"]]
+        cells += [f"{metrics[key]:.{decimals}f}" if key in metrics else REPORTED_MISSING
+                  for _, key in columns]  # fmt: skip
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 

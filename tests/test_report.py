@@ -9,7 +9,12 @@ from cascadelad.evaluation.metrics import (
     recall_at_flag_rate,
     resolve_block_length,
 )
-from cascadelad.evaluation.report import evaluate, format_ci_table, format_table
+from cascadelad.evaluation.report import (
+    evaluate,
+    format_ci_table,
+    format_reported_table,
+    format_table,
+)
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "metric_table.md"
 CI_SNAPSHOT = Path(__file__).parent / "snapshots" / "ci_table.md"
@@ -179,3 +184,42 @@ def test_ci_table_one_row_per_method_and_seed():
 def test_ci_table_rejects_seed_count_mismatch():
     with pytest.raises(ValueError):
         format_ci_table({"pca": [_ci_run(0.7, 0.6, 0.8)] * 2}, **CI_KW)
+
+
+REPORTED = [
+    {
+        "method": "PaperA",
+        "source": "A et al., Conf 2020, Table 3",
+        "split": "random 80/20",
+        "metrics": {"precision": 0.95, "recall": 0.9, "f1": 0.92},
+    },
+    {
+        "method": "PaperB",
+        "source": "B et al., Conf 2022, Table 1",
+        "split": "chronological",
+        "metrics": {"f1": 0.8},
+    },
+]
+
+
+def test_reported_table_has_source_column():
+    table = format_reported_table(REPORTED, dataset="hdfs", decimals=4)
+    lines = table.splitlines()
+    assert lines[0] == "dataset: hdfs | reported in papers, not reproduced, never averaged"
+    assert lines[2] == "| method | source | split | P | R | F1 |"
+    assert (
+        lines[4]
+        == "| PaperA | A et al., Conf 2020, Table 3 | random 80/20 | 0.9500 | 0.9000 | 0.9200 |"
+    )
+
+
+def test_reported_table_missing_metric_dash():
+    table = format_reported_table(REPORTED, dataset="hdfs", decimals=4)
+    assert (
+        table.splitlines()[5]
+        == "| PaperB | B et al., Conf 2022, Table 1 | chronological | - | - | 0.8000 |"
+    )
+
+
+def test_reported_table_empty():
+    assert format_reported_table([], dataset="hdfs", decimals=4) == ""
