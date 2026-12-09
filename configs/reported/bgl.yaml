@@ -1,0 +1,5 @@
+# Numbers reported in papers for BGL (S7-4, D-6a74). Printed in a separate table with their
+# source; never averaged with our runs. Fill from the papers; do not guess values.
+# Entry schema: see configs/reported/hdfs.yaml.
+dataset: bgl
+reported: []
