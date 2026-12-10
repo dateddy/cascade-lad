@@ -7,4 +7,27 @@
 #     metrics: {precision: 0.0, recall: 0.0, f1: 0.0}  # any of precision, recall, f1,
 #                                                      # specificity, mcc, au_pr, flag_rate
 dataset: hdfs
-reported: []
+# All rows: numbers LogLLM reports for each method in its Table II (Guan et al., arXiv
+# 2411.08561 v6, preprint), not the original papers' own numbers (D-41ad).
+# LogLLM HDFS split: random 80/20 of 575,061 session sequences (session window by block_id).
+reported:
+  - method: DeepLog
+    source: "LogLLM (Guan et al., arXiv 2411.08561 v6), Table II"
+    split: "random 80/20, session window"
+    metrics: {precision: 0.835, recall: 0.994, f1: 0.908}
+  - method: LogRobust
+    source: "LogLLM (Guan et al., arXiv 2411.08561 v6), Table II"
+    split: "random 80/20, session window"
+    metrics: {precision: 0.961, recall: 1.000, f1: 0.980}
+  - method: NeuralLog
+    source: "LogLLM (Guan et al., arXiv 2411.08561 v6), Table II"
+    split: "random 80/20, session window"
+    metrics: {precision: 0.971, recall: 0.988, f1: 0.979}
+  - method: RAPID
+    source: "LogLLM (Guan et al., arXiv 2411.08561 v6), Table II"
+    split: "random 80/20, session window"
+    metrics: {precision: 1.000, recall: 0.859, f1: 0.924}
+  - method: LogLLM
+    source: "LogLLM (Guan et al., arXiv 2411.08561 v6), Table II"
+    split: "random 80/20, session window"
+    metrics: {precision: 0.994, recall: 1.000, f1: 0.997}

@@ -140,6 +140,25 @@ def test_config_mismatch_in_label_fails(tmp_path):
     assert "model.eos" in errors_of(excinfo)
 
 
+def test_one_label_may_span_datasets(tmp_path):
+    for seed in (0, 1):
+        make_run(tmp_path, f"hdfs_s{seed}", seed=seed, dataset="hdfs")
+        make_run(tmp_path, f"bgl_s{seed}", seed=seed, dataset="bgl")
+    methods = [{"label": "PCA", "runs": ["hdfs_s*", "bgl_s*"]}]
+    records = load_runs(tmp_path, methods, IGNORE)
+    assert sorted({r.dataset for r in records}) == ["bgl", "hdfs"]
+
+
+def test_config_mismatch_within_dataset_still_fails_across_datasets(tmp_path):
+    make_run(tmp_path, "hdfs_s0", seed=0, dataset="hdfs")
+    make_run(tmp_path, "hdfs_s1", seed=1, dataset="hdfs", extra={"n_components": 3})
+    make_run(tmp_path, "bgl_s0", seed=0, dataset="bgl")
+    methods = [{"label": "PCA", "runs": ["hdfs_s*", "bgl_s*"]}]
+    with pytest.raises(AggregationError) as excinfo:
+        load_runs(tmp_path, methods, IGNORE)
+    assert "hdfs_s1" in errors_of(excinfo) and "bgl_s0" not in errors_of(excinfo)
+
+
 def test_random_split_seed_is_ignored(tmp_path):
     for seed in (0, 1):
         make_run(tmp_path, f"pca_r{seed}", seed=seed, split="random")

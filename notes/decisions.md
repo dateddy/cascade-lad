@@ -305,3 +305,7 @@ Why: User 2026-12-10: ~4 h per seed; aggregate needs 3 seeds so it is not listed
 ## D-7d60 · 2026-12-10 · scope · feat/stage-7-baselines
 Stage 6 item 'user reviewed the model and scoring code line by line' is done.
 Why: User 2026-12-10 confirmed the review.
+
+## D-41ad · 2026-12-10 · aggregation · feat/stage-7-baselines
+Reported rows in S7-4 come only from LogLLM (arXiv 2411.08561 v6) Table II, for DeepLog, LogRobust, NeuralLog, RAPID, LogLLM on HDFS and BGL; labeled as numbers reported by LogLLM, not the original papers. Le and Zhang numbers are not added.
+Why: User 2026-12-10 chose option 1: only Table II was read verbatim; other papers' tables were seen only as model summaries.

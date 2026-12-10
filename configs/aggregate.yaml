@@ -20,7 +20,10 @@ reported_files:  # paper numbers, printed apart, never averaged (S7-4)
 #   {label: <row name>, runs: [<run dir name or glob under runs_dir>, ...]}
 # A selected run that is dirty, has data.max_lines != null, or whose config differs from its
 # label's other runs outside ignore_config_keys fails the script.
-methods: []
+methods:
+  - {label: pca, runs: ["2026-12-10_hdfs_pca_chrono_seed*", "2026-12-10_bgl_pca_chrono_seed*"]}
+  - {label: deeplog, runs: ["2026-12-10_hdfs_deeplog_chrono_seed*", "2026-12-10_bgl_deeplog_chrono_seed*"]}
+  # 2026-12-10_hdfs_deeplog_random_seed0 is a labeled comparison, not listed (D-7c4e)
 
 hydra:
   run:

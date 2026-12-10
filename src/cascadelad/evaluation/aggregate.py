@@ -129,17 +129,19 @@ def load_runs(runs_dir: Path, methods: list[dict], ignore_keys: list[str]) -> li
     """Load and check every selected run; raise AggregationError listing all problems."""
     errors: list[str] = []
     records: list[RunRecord] = []
-    reference: dict[str, tuple[str, dict[str, object]]] = {}
+    # D-133c: runs of one label are compared per dataset (a label may span HDFS and BGL).
+    reference: dict[tuple[str, str], tuple[str, dict[str, object]]] = {}
     for label, run in _select(Path(runs_dir), methods, errors):
         loaded = _load_one(label, run, errors)
         if loaded is None:
             continue
         record, config = loaded
         flat = _comparable(config, ignore_keys)
-        if label not in reference:
-            reference[label] = (run.name, flat)
+        ref_key = (label, record.dataset)
+        if ref_key not in reference:
+            reference[ref_key] = (run.name, flat)
         else:
-            ref_name, ref_flat = reference[label]
+            ref_name, ref_flat = reference[ref_key]
             diff = sorted(k for k in ref_flat.keys() | flat.keys()
                           if ref_flat.get(k) != flat.get(k))  # fmt: skip
             if diff:

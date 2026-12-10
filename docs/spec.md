@@ -549,6 +549,7 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 - Assumption A2 uses labels once to filter training data. The A2′ ablation measures how much results depend on it.
 - The prompt is checked on a labeled development slice. Changes are limited to format and clear failures, and every version is logged (Section 6.3).
 - Implementation errors are guarded by the tests in each stage of `plan.md` and by reproducing published baseline numbers.
+- The purge of the chronological split leaves val skewed toward short-lived blocks (full HDFS: 50.5% of val blocks purged, against 11.3% of train; `docs/full_hdfs_prepare.md`, `docs/pca_hdfs_check.md`). Every threshold computed from val scores (PCA and DeepLog `val_percentile`, POT) may therefore not represent the test score distribution, for example the very different F1 of PCA on HDFS chrono (0.047) and random (0.736). On BGL the val and test `<UNK>` rates differ (5.3% and 51.6% of windows), which puts the val threshold at the `<UNK>` score and flags nothing (`docs/stage7_baselines.md`). The results report AU-PR and recall at fixed flag rates next to threshold-based F1 for this reason (D-06d2).
 
 **Construct validity**
 - A window is labeled anomalous if any one line is, which ties the difficulty of the task to the window size.
