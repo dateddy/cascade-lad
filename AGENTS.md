@@ -77,7 +77,7 @@ If a task seems to require breaking one of these, stop and ask.
 
 ### Experiments
 - Run through `ex`, passing `run_name` explicitly so the metrics path is known in advance:
-  `ex run --name <dataset>-<method> --config configs/experiment/<x>.yaml --metrics runs/<run_name>/metrics.json --param run_dir=runs/<run_name> -- python scripts/train.py experiment=<x> run_name=<run_name>`
+  `ex run --name <dataset>-<method> --config configs/experiment/<x>.yaml --metrics runs/<run_name>/metrics.json --param run_dir=runs/<run_name> -- python scripts/evaluate.py experiment=<x> run_name=<run_name> seed=<k>` (`scripts/train.py` only creates the run dir; the full pipeline is `scripts/evaluate.py`)
 - Numbers that go into `results/` need 3 seeds per configuration and a clean git tree.
 - `metrics.json` keys: `test.precision`, `test.recall`, `test.f1`, `test.fp`, `test.fn`, `threshold`, `threshold_split`, `infer_ms_per_window`, plus `cost.*` for LLM runs.
 - Every LLM call goes through the cached client (key = hash of prompt, model, params) and logs tokens and latency.
