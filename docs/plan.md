@@ -172,7 +172,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 - **S7-3** `aggregate_results.py` writes mean ± std and fails if any configuration has fewer than 3 seeds.
 - **S7-4** "Reported" rows carry a source column and are never averaged with our own runs.
 - **S7-5** (If Thunderbird is added) Same checks as S7-1; the test anomaly count is printed and the table shows a bootstrap CI.
-- A baseline table (always-anomaly, unseen-sequence, PCA, DeepLog × HDFS, BGL, chronological split, 3 seeds) exists in `results/tables/`. Target: end of November 2026.
+- A baseline table (always-anomaly, unseen-sequence, PCA, DeepLog × HDFS, BGL, chronological split, 3 seeds) exists in `results/tables/`. Target: end of November 2026. **Done 2026-12-10** (`results/tables/{hdfs,bgl}.md`; runs, timings and findings in `docs/stage7_baselines.md`). Reported rows are the numbers LogLLM publishes in its Table II (D-41ad). Thunderbird (S7-5) was not done.
 
 ---
 
