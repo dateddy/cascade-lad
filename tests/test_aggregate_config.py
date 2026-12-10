@@ -17,13 +17,18 @@ def test_aggregate_config_composes():
     assert plain["decimals"] == plain["evaluation"]["decimals"] == 4
     assert plain["std_ddof"] == plain["evaluation"]["std_ddof"] == 1
     assert {"seed", "run_name", "split.seed"} <= set(plain["ignore_config_keys"])
-    assert plain["methods"] == []
+    assert [m["label"] for m in plain["methods"]] == ["pca", "deeplog"]
+    for method in plain["methods"]:
+        assert method["runs"] and all("random" not in pattern for pattern in method["runs"])
     for path in plain["reported_files"]:
         assert (ROOT / path).is_file()
 
 
-def test_reported_files_parse_empty():
+def test_reported_files_have_source_and_metrics():
     for name in ("hdfs", "bgl"):
         cfg = OmegaConf.load(CONFIGS / "reported" / f"{name}.yaml")
         assert cfg.dataset == name
-        assert list(cfg.reported) == []
+        assert cfg.reported, "S7-4: reported rows are filled (D-41ad)"
+        for entry in cfg.reported:
+            assert entry.source and entry.split and entry.method
+            assert {"precision", "recall", "f1"} <= set(entry.metrics)
