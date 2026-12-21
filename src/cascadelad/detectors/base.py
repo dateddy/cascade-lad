@@ -44,6 +44,13 @@ class Detector(ABC):
     def attach_run_dir(self, run_dir: Path) -> None:  # noqa: B027  (optional hook, no-op)
         """Tell the detector where this run writes files (e.g. checkpoints). Default: ignore."""
 
+    def load_checkpoint(self, path: Path) -> dict:
+        """Load trained state from `path` so `score` works without `fit` (score-only runs, D7-0).
+
+        Returns info for the log. Default: this detector has no checkpoint to load.
+        """
+        raise NotImplementedError(f"{type(self).__name__} has no checkpoint to load")
+
     def diagnostics(self, windows: pd.DataFrame) -> dict[str, np.ndarray]:
         """Extra per-window columns for scores.parquet, aligned with `windows` rows.
 

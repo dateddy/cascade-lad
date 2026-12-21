@@ -87,6 +87,13 @@ class DeepLogDetector(Detector):
     def attach_run_dir(self, run_dir: Path) -> None:
         self.run_dir = Path(run_dir)
 
+    def load_checkpoint(self, path: Path) -> dict:
+        """Load weights saved by the trainer (`best.pt`); shape mismatches raise."""
+        state = torch.load(path, map_location=self.device, weights_only=True)
+        self.net.load_state_dict(state["model"])
+        self.fit_result_ = {"loaded_from": str(path), "best_epoch": state["epoch"]}
+        return {"checkpoint": str(path), "best_epoch": state["epoch"]}
+
     # ---- windowing -------------------------------------------------------------------------
 
     def _flatten(self, windows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

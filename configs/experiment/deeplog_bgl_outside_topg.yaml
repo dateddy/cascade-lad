@@ -1,0 +1,16 @@
+# @package _global_
+# D7-1: score the Stage 7 DeepLog BGL checkpoints with count_outside_topg, no retraining (D7-0).
+defaults:
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /model: deeplog
+  - override /baselines: trivial
+
+note: deeplog_bgl_outside_topg
+
+model:
+  window_score: count_outside_topg
+
+score_from: ${paths.runs_dir}/2026-12-10_bgl_deeplog_chrono_seed${seed}

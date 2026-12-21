@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pandas as pd
+from omegaconf import OmegaConf
 
 from cascadelad.detectors import get_detector
 from cascadelad.detectors.base import Detector
@@ -17,10 +18,47 @@ from cascadelad.evaluation.dedup import unseen_count_vector_mask
 from cascadelad.evaluation.report import format_ci_table, format_table
 from cascadelad.methods.detector_only import RULE, MethodResult, run_detector_only
 from cascadelad.methods.outputs import metrics_json, scores_frame
+from cascadelad.training.trainer import BEST_FILE, CHECKPOINT_DIR
 from cascadelad.utils.run import log_section
 
 METRICS_FILE = "metrics.json"
 SCORES_FILE = "scores.parquet"
+CONFIG_FILE = "config.yaml"
+# Score-only (D7-0): these top-level keys must equal the source run's, so the loaded weights see
+# the same data, vocab and seed they were trained with.
+SCORE_FROM_KEYS = ("seed", "dataset", "parser", "split", "vocab")
+# Model keys that may differ without changing the weights' meaning.
+SCORE_FROM_FREE_MODEL_KEYS = ("window_score", "device", "training")
+
+
+def check_score_from(cfg: Mapping, source: Mapping) -> None:
+    """Raise ValueError listing every config key that differs from the source run (D7-0)."""
+    problems = [
+        f"{key}: {cfg.get(key)!r} != {source.get(key)!r}"
+        for key in SCORE_FROM_KEYS
+        if cfg.get(key) != source.get(key)
+    ]
+    ours, theirs = cfg["model"], source.get("model", {})
+    for key in sorted((set(ours) | set(theirs)) - set(SCORE_FROM_FREE_MODEL_KEYS)):
+        if ours.get(key) != theirs.get(key):
+            problems.append(f"model.{key}: {ours.get(key)!r} != {theirs.get(key)!r}")
+    if problems:
+        raise ValueError("score_from config mismatch:\n  " + "\n  ".join(problems))
+
+
+def score_from_checkpoint(cfg: Mapping) -> Path | None:
+    """best.pt of the run named by cfg["score_from"], or None when it is not set (D7-0)."""
+    if cfg.get("score_from") is None:
+        return None
+    src = Path(cfg["score_from"])
+    config_path = src / CONFIG_FILE
+    best = src / CHECKPOINT_DIR / BEST_FILE
+    for path in (config_path, best):
+        if not path.is_file():
+            raise FileNotFoundError(f"score_from: {path} not found")
+    source_cfg = OmegaConf.to_container(OmegaConf.load(config_path), resolve=True)
+    check_score_from(cfg, source_cfg)
+    return best
 
 
 def describe_policy(threshold_cfg: Mapping) -> str:
@@ -54,6 +92,7 @@ def run_pipeline(
     metrics.json and scores.parquet to `run_dir`.
     """
     policy = cfg["threshold"]
+    checkpoint = score_from_checkpoint(cfg)
     detectors: dict[str, Detector] = {}
     rules: dict[str, float | None] = {}
     for name, bcfg in cfg["baselines"].items():
@@ -65,6 +104,7 @@ def run_pipeline(
 
     for det in detectors.values():
         det.attach_run_dir(run_dir)
+    info = detectors[primary].load_checkpoint(checkpoint) if checkpoint else None
 
     # [model] comes before training so the per-epoch lines that follow match the log order.
     log_section(
@@ -77,6 +117,11 @@ def run_pipeline(
                 for name, det in detectors.items()
                 if hasattr(det, "n_params")
             },
+            **(
+                {"score_from": f"{checkpoint} (best epoch {info['best_epoch']}, no training)"}
+                if info
+                else {}
+            ),
         },
     )
 
@@ -89,7 +134,14 @@ def run_pipeline(
 
     results: dict[str, MethodResult] = {
         name: run_detector_only(
-            name, det, splits, policy, rules[name], cfg["evaluation"], eval_mask=dedup_mask
+            name,
+            det,
+            splits,
+            policy,
+            rules[name],
+            cfg["evaluation"],
+            eval_mask=dedup_mask,
+            fit=not (checkpoint and name == primary),
         )
         for name, det in detectors.items()
     }
