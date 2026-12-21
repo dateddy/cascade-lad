@@ -46,7 +46,7 @@ Short names used below (run with `python`; paths relative to `.agentkit/skills/`
 
 ## Project: cascade-lad
 
-Unsupervised log anomaly detection on large-scale system logs. A lightweight detector (PCA, DeepLog, LogBERT) scores every window; the top-ρ% most suspicious windows go to an LLM verifier, optionally with context retrieved from unlabeled training windows.
+Unsupervised log anomaly detection on large-scale system logs. Two-gate cascade (spec v0.3): a template registry sends windows with an unsettled new template to an LLM verifier (gate 2); DeepLog scores the rest (gate 1) and its top-ρ% go to the same verifier. Zero-shot; retrieval is dropped in v0.3.
 
 - Spec (problem, RQs, hypotheses): `docs/spec.md`
 - Stage plan with done criteria: `docs/plan.md`. Work one stage at a time. A stage is done only when every done criterion for it in `docs/plan.md` passes.
@@ -56,7 +56,7 @@ Unsupervised log anomaly detection on large-scale system logs. A lightweight det
 - `src/cascadelad/`
   - `data/`: `loaders/` (one class per dataset, all return the standard columns `timestamp, content, group_id, label`), `parsing.py`, `grouping.py`, `splitting.py`, `vocab.py`
   - `detectors/`: `base.py` defines `fit(train)` and `score(windows) -> continuous score`. Thresholding (incl. top-g) is applied after scoring, never inside `score`.
-  - `verifiers/`: LLM client with cache, prompts, retriever
+  - `verifiers/`: LLM client with cache, prompts, verdict parsing, template registry
   - `methods/`: `detector_only.py`, `llm_only.py` (= cascade with ρ = 100%), `cascade.py` (proposed method)
   - `training/`, `evaluation/`, `utils/`
 - `scripts/`: thin entry points. Read config, call `src/`. No logic.

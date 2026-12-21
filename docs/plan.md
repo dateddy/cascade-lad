@@ -14,7 +14,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 
 | Topic | Decision |
 |---|---|
-| Datasets | HDFS_v1 (session), BGL (main benchmark), Thunderbird first 10M lines (optional third) |
+| Datasets | HDFS_v1 (session), BGL (main benchmark). Thunderbird dropped in spec v0.3 (D-086d) |
 | Grouping | HDFS: session by `block_id`. BGL / Thunderbird: fixed 100-line, non-overlapping windows |
 | Window label | Anomalous if it contains at least one anomalous line; per-line labels are kept |
 | Split | Chronological train / val / test. Test = last 20%, so BGL test matches Le & Zhang and LogLLM (≈ 9,427 windows, 817 anomalies). HDFS also runs in `random` mode for comparison with published numbers |
@@ -162,7 +162,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 ## Stage 7: Scale up
 - Full HDFS_v1 in both split modes; record parse and train time.
 - BGL: only `data/loaders/bgl.py` + `configs/dataset/bgl.yaml`, using fixed 100-line windows. If anything outside the loader and config must change, revisit stages 1–3. Reference: DeepLog P 0.166 / R 0.988 / F1 0.285 (LogLLM), F1 0.426 (Le & Zhang).
-- Thunderbird (optional, if time allows): first 10M lines, same windowing; only `data/loaders/thunderbird.py` + config.
+- ~~Thunderbird (optional, if time allows): first 10M lines, same windowing; only `data/loaders/thunderbird.py` + config.~~ Dropped in spec v0.3 (D-086d).
 - 3 seeds per configuration; `scripts/aggregate_results.py` writes mean ± std tables to `results/tables/`.
 - Baseline table rows: always-anomaly, unseen-sequence, PCA, DeepLog. Published numbers (LogLLM, NeuralLog, LogRobust, RAPID) are added as rows marked "reported", with source.
 
@@ -176,14 +176,58 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 
 ---
 
-## Later (not planned in detail yet)
-1. **LLM verifier:** input = content with parameters (timestamp and header removed), one window per prompt, JSON output `{verdict, reason, evidence_lines}`, temperature 0, pinned open-weight model. Use the `crafting-prompts` skill for the prompt.
-2. **Cheap filter + cache:** normalize parameters RAPID-style, dedupe windows, skip windows that exactly match a known normal window.
-3. **Cascade with ρ sweep.** Stage-2 metrics: specificity on stage-1 false positives, share of true positives kept, format-error rate, HitRate@k against BGL line labels.
-4. **Retrieval:** 1–few nearest normal windows in the prompt; ablation with and without.
-5. **Baselines under our protocol:** LogPrompt; RAPID with a label-free threshold, or cite its reported 0.548 on BGL.
-6. **Robustness:** LogRobust-style injection at 5–20% (word edits; deleted, duplicated or shuffled events) plus meaning-flip edits ("succeeded" → "failed").
-7. **Contamination check:** half-line completion on Loghub lines.
-8. **LogBERT:** cite from LogLLM instead of running, unless time remains.
-9. **Ablations:** Drain `fit_on=train`, dirty train (`drop_train_anomalies=false`), second parser (Spell or IPLoM).
-10. **Demo.**
+## Stage 7 follow-up: gate-1 diagnostics (D-8206)
+The three DeepLog BGL runs already hold `scores.parquet` with val and test rows and the columns `n_outside_topg` and `n_unk`, so a first look needs no model run. The logged rows use the score-only path of D7-0, so DeepLog is not retrained.
+
+**Files:** `scripts/evaluate.py` and `methods/pipeline.py` (option to load `checkpoints/best.pt` from an earlier run and score without training).
+
+**Done when:**
+- **D7-0** Score-only path: on each Stage 7 BGL run, loading its `best.pt` and scoring reproduces that run's `scores.parquet` exactly. Gate 1 in Stage 9 uses the same path (spec 6.1).
+- **D7-1** DeepLog BGL with `window_score=count_outside_topg` (3 seeds) is a logged run through `ex` and an added row in `results/tables/bgl.md`; the `min_prob` row is unchanged (D-3500).
+- **D7-2** Detector-only P, R, F1 and realized test flag rate on BGL for val flag-rate targets 1, 2, 3, 5 and 10% are written as a diagnostic table, with the tie-rule comparison (`>` or `>=`) chosen for each target. Diagnostic only, never a main row.
+
+## Stage 8: LLM verifier, smoke test and pilot
+**Files:** `src/cascadelad/verifiers/client.py` (cached client: key = hash of prompt, model and params; logs tokens and latency; API key read from the environment only), `verifiers/prompt.py` (window → numbered content lines, timestamps and headers removed, consecutive repeats collapsed to `[×n]`; prompt v1, written with the `crafting-prompts` skill), `verifiers/verdict.py` (JSON parsing, one retry with a format reminder, then `uncertain`), `configs/llm/qwen3_5_9b.yaml`, `configs/llm/llama3_1_8b.yaml` (fallback), `scripts/verify_windows.py` (runs the verifier on a chosen set of windows: smoke, pilot, LLM-only), `scripts/contamination_check.py`.
+
+**Model (D-0d09):** Qwen3.5-9B through a hosted inference API; thinking off, temperature 0, JSON output mode, capped `max_tokens`. Fallback: Llama 3.1 8B Instruct (K2 in spec 10.2). The API key lives in an environment variable or the gitignored `.env`, never in configs, logs, run directories or cache keys.
+
+**Done when:**
+- **S8-1** Client: a second call with the same prompt, model and params is served from `cache/llm/` with no API call (test with a fake transport); the cache key holds no secret; tokens and latency are logged per call; a missing API key fails with a clear error before any call.
+- **S8-2** Prompt: on fixture windows, lines are numbered, timestamps and header fields are removed, parameter values are kept, and consecutive identical lines become one line with `[×n]`.
+- **S8-3** Verdict: valid JSON with `verdict` in {normal, anomalous, uncertain} is accepted; invalid output gets exactly one retry with a format reminder; a second failure gives `uncertain` with `format_error = true` (D-6591).
+- **S8-4** (Recorded check) Smoke test on 5 BGL windows: prompt tokens, output tokens, latency and format errors logged; thinking confirmed off. The model, provider, precision and date go to the decision log. Thinking cannot be turned off, or format errors > 2% → switch to the fallback model.
+- **S8-5** (Recorded check) Contamination check: 200 lines per dataset, first half given, exact-match rate of the completion reported (spec 4.4).
+- **S8-6** (Recorded check) Pilot (D-6367): the 50 most frequent test `<UNK>` templates by event count, up to K = 3 of each template's earliest windows in time order. Prompt v1 is committed and logged before the run; labels are read only by the evaluation step after every verdict is written. Reported: stage-1 false positives cleared, true positives lost, verdict shares, format errors, calls and tokens. Go/no-go recorded in the decision log on 2027-01-04: go if false positives cleared > true positives lost (K3). After the pilot the prompt changes only for output format.
+
+## Stage 9: Two-gate cascade
+**Files:** `src/cascadelad/verifiers/registry.py` (template states and counters, keyed by the Drain id), `methods/cascade.py` (routing, gate 1 with ALLOWED events deleted, causal replay), `methods/llm_only.py`, `configs/cascade/two_gate.yaml` (K = 3, U = 3, routing rule), experiment configs for LLM-only on BGL, the cascade on BGL and the HDFS sample. Gate 1 loads the Stage 7 checkpoints through the score-only path (D7-0). Spec 3.5 is the reference for every rule.
+
+**Done when:**
+- **S9-1** Registry (unit tests, D-f17c): K normal verdicts on K different normalized windows → ALLOWED; the same normalized window counted twice counts once; one anomalous verdict → FLAGGED; U uncertain verdicts → ESCALATED; uncertain counts toward neither K nor FLAGGED.
+- **S9-2** Causality (D-12a4): the registry starts empty at the test start; a verdict changes only windows that start later; decisions are identical when LLM calls complete in a shuffled order.
+- **S9-3** Routing (D-8083): one fixture per route — FLAGGED or ESCALATED template → flagged with no call; NEW or PENDING template → LLM decides the window; only known or ALLOWED templates → gate 1.
+- **S9-4** Gate 1 (D-c442): the score of a window equals DeepLog's score on the same window with ALLOWED events deleted; an emptied window scores 0 and is not flagged; emptied and shortened windows are counted in the `[eval]` section.
+- **S9-5** Gate-1 threshold (D-700e): the quantile reads only val windows without `<UNK>` (test asserts it); the threshold function still takes no label argument (S5-1).
+- **S9-6** Cost (D-3500): `metrics.json` holds `cost.*` with LLM calls and tokens with and without the registry and cache; LLM-only counts one call per window before the cache.
+- **S9-7** Metrics: stage-2 counts (false positives cleared, true positives lost), verdict shares, format-error rate, evidence precision and Hit@k on BGL, templates per final state, templates wrongly allowed (evaluation only), routing-only control row, and the sensitivity row with uncertain read as normal.
+- **S9-8** (Recorded checks) LLM-only on the full BGL test split; determinism check on a 500-window subset (agreement logged); the hypothesis thresholds (spec 4.6) recorded in the decision log before the first cascade run.
+- **S9-9** (Recorded checks) Cascade on BGL over the 3 DeepLog seeds and the gate-1 ρ grid; cascade on a sample of gate-1 flagged HDFS sessions (dropped if K4 triggers). Every run goes through `ex`; tables via `aggregate_results.py`.
+- The user has reviewed `registry.py` and the routing and replay code in `cascade.py` line by line.
+
+## Stage 10: Analysis and demo
+- RQ4 tables: known-template versus new-template windows; registry statistics; anomalies missed through wrongly allowed templates.
+- Error analysis of LLM decisions (spec 9.2, item 3). Template label purity is computed here, after all runs, never used to design anything.
+- Demo (spec 11), replay mode on the frozen BGL outputs.
+
+**Done when:** the RQ4 table and the demo exist and every number in them comes from a logged run (spec 10.3).
+
+---
+
+## Later or dropped
+1. ~~Retrieval of normal context (RQ3).~~ Dropped in spec v0.3 (D-086d).
+2. ~~Robustness by injection (LogRobust-style edits).~~ Dropped in spec v0.3; RQ4 uses natural drift on BGL.
+3. ~~Thunderbird; LLM size ablation; LLM-only on HDFS.~~ Dropped in spec v0.3.
+4. **Baselines under our protocol:** LogPrompt (spec Q12); RAPID with a label-free threshold, or cite its reported 0.548 on BGL.
+5. **LogBERT:** cite from LogLLM instead of running, unless time remains.
+6. **Ablations if time allows:** Drain `fit_on=train`, second parser (Spell or IPLoM), dirty train (`drop_train_anomalies=false`, needs the user's yes, invariant 3), OR routing rule, verifier input, reasoning.
+7. **Future work, not planned:** retraining DeepLog on templates the LLM allowed (would build LLM errors into the weights, spec 6.1); a rate check for allowed templates that flood the log.
