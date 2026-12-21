@@ -1,6 +1,9 @@
 # agent task notes (personal)
 /notes/tasks/
 
+# secrets (LLM API key)
+.env
+
 # build, runs and caches
 /data/
 /runs/

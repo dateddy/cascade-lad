@@ -1,6 +1,6 @@
 # cascade-lad
 
-Unsupervised log anomaly detection: a lightweight detector scores every window, and the top-ρ% most suspicious windows go to an LLM verifier. Spec: [docs/spec.md](docs/spec.md). Stage plan: [docs/plan.md](docs/plan.md).
+Unsupervised log anomaly detection: a template registry sends windows with new, unsettled templates to an LLM verifier, a lightweight detector scores the rest, and its top-ρ% most suspicious windows go to the same verifier. Spec: [docs/spec.md](docs/spec.md). Stage plan: [docs/plan.md](docs/plan.md).
 
 ## Commands
 

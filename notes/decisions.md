@@ -309,3 +309,51 @@ Why: User 2026-12-10 confirmed the review.
 ## D-41ad · 2026-12-10 · aggregation · feat/stage-7-baselines
 Reported rows in S7-4 come only from LogLLM (arXiv 2411.08561 v6) Table II, for DeepLog, LogRobust, NeuralLog, RAPID, LogLLM on HDFS and BGL; labeled as numbers reported by LogLLM, not the original papers. Le and Zhang numbers are not added.
 Why: User 2026-12-10 chose option 1: only Table II was read verbatim; other papers' tables were seen only as model summaries.
+
+## D-e443 · 2026-12-22 · cascade · docs/two-gate-cascade
+Two-gate cascade. Gate 1: DeepLog scores windows whose templates are all in the train vocab or ALLOWED. Gate 2: a window holding a template outside the vocab that is not settled goes to the LLM. A registry keyed by the Drain template_id (not the vocab id) keeps each new template's state: NEW, PENDING, ALLOWED, FLAGGED, ESCALATED. No embedding model in the core pipeline.
+Why: User 2026-12-22: on BGL 51.6% of test windows hold <UNK> and all score 1.0, so DeepLog ranks them at chance (R@10% 0.192) and the val quantile flags 0% or >= 51.6%.
+
+## D-f17c · 2026-12-22 · cascade · docs/two-gate-cascade
+Registry rules: ALLOWED after K = 3 normal verdicts on 3 different normalized windows and no anomalous verdict; one anomalous verdict makes the template FLAGGED; U = 3 uncertain verdicts make it ESCALATED. Uncertain counts toward neither K nor FLAGGED. Cache key: (template_id, normalized window) while NEW or PENDING, template_id once settled. FLAGGED and ESCALATED windows are flagged with no LLM call.
+Why: User 2026-12-22: K identical prompts at temperature 0 are one piece of evidence, not K; U caps the cost per template.
+
+## D-6591 · 2026-12-22 · llm · docs/two-gate-cascade
+Verdict is normal | anomalous | uncertain, a JSON field of the frozen prompt (no logprob band). An uncertain window is flagged. Unparsable output: one retry with a format reminder, then uncertain, counted as a format error. Reported: uncertain rate, anomaly rate per verdict group (evaluation only), and F1 with uncertain read as normal as a sensitivity row, never the main row.
+Why: User 2026-12-22: the LLM never clears an alert it cannot decide; answers spec Q7.
+
+## D-c442 · 2026-12-22 · cascade · docs/two-gate-cascade
+Gate 1 deletes ALLOWED events from a window's event sequence before DeepLog scores it; no new vocab id, no retraining. A window left empty scores 0 and is not flagged; a shorter one is padded with <PAD> as usual. The number of emptied and shortened windows is reported.
+Why: User 2026-12-22: a new id needs retraining on LLM-judged data and would bake a wrong normal verdict into the weights; deletion is reversible.
+
+## D-700e · 2026-12-22 · evaluation · docs/two-gate-cascade
+Gate-1 threshold: the val_percentile quantile is taken over val windows without <UNK> only (the test routing applied to val); tie rule D-f7a6 unchanged; no label read. Reported: realized test flag rate of gate 1 and share of test windows routed to gate 2.
+Why: User 2026-12-22: the val/test gap that broke the BGL threshold is the <UNK> rate (5.3% vs 51.6% of windows).
+
+## D-8083 · 2026-12-22 · cascade · docs/two-gate-cascade
+Routing: a window with any NEW or PENDING template is decided by that LLM call's verdict on the whole window; any FLAGGED or ESCALATED template flags it; otherwise gate 1 decides and its flagged windows go to the LLM as in spec 3.5. The OR rule (gate 1 or gate 2) is an ablation only.
+Why: User 2026-12-22: the LLM reads all 100 lines; windows without <UNK> hold about 1% of BGL test anomalies (estimate from P(anomaly | no <UNK>) = 0.0020).
+
+## D-12a4 · 2026-12-22 · evaluation · docs/two-gate-cascade
+Causal replay: the registry starts empty at the test start and is updated in window start-time order; a verdict affects only later windows. LLM calls may run in parallel across templates, each template's windows in time order. No TTL or re-check of ALLOWED templates; the number of ALLOWED templates whose windows hold anomalies is reported (evaluation only).
+Why: User 2026-12-22: no look-ahead; a TTL adds parameters and cost the short test span does not need.
+
+## D-3500 · 2026-12-22 · evaluation · docs/two-gate-cascade
+H2 cost = LLM calls and input/output tokens after registry and cache, against LLM-only (one call per window), with and without cache. Stage 7 rows stay in results/tables (DeepLog min_prob, BGL F1 0); new variants are added rows. Delta-p, Delta-r, rho*, k, Delta-4 are fixed after LLM-only and detector-only on BGL, before the first cascade run; Delta-3 is dropped with RQ3.
+Why: User 2026-12-22 accepted proposals B8, B9 and B10.
+
+## D-0d09 · 2026-12-22 · llm · docs/two-gate-cascade
+Verifier: Qwen3.5-9B (open weights, Apache 2.0) through a hosted inference API; thinking off, temperature 0, JSON output mode, capped max_tokens. Fallback: Llama 3.1 8B Instruct if thinking cannot be turned off or format errors exceed 2% in the smoke test. Provider, precision and dates are logged per LLM run. API key only in an env var or a gitignored .env. Assumption A4 becomes: open weights, frozen, hosted inference.
+Why: User 2026-12-22: January deadline and no local GPU; pinned public weights keep runs reproducible.
+
+## D-086d · 2026-12-22 · scope · docs/two-gate-cascade
+Scope for the January 2027 deadline: RQ3 dropped (zero-shot only); RQ4 without injection (natural drift on BGL) and now the central question; Thunderbird, the LLM size ablation and LLM-only on HDFS dropped; on HDFS the LLM verifies a sample of gate-1 flagged windows. Spec bumped to v0.3.
+Why: User 2026-12-22: thesis deadline moved to the end of January 2027 (spec v0.2 froze results on 2027-03-15).
+
+## D-6367 · 2026-12-22 · scope · docs/two-gate-cascade
+Schedule to 2027-01-31 (spec 10). Go/no-go on 2027-01-04 from a pilot on the 50 most frequent test <UNK> templates, up to K windows each, prompt v1 frozen and logged first: the LLM must clear more stage-1 false positives than the true positives it loses on those windows, else the negative-result path (spec 9.2). After the pilot the prompt changes only for output format.
+Why: User 2026-12-22: test feasibility first; the pilot reads test windows, so prompt content is frozen.
+
+## D-8206 · 2026-12-22 · evaluation · docs/two-gate-cascade
+Gate-1 diagnostics before the cascade: DeepLog window_score=count_outside_topg (declared in spec 6.1) as an added row, and P/R/F1 of detector-only over val flag-rate targets 1, 2, 3, 5, 10% on BGL, showing the jump from 0% to >= 51.6% flagged. Diagnostic rows only; covers the BGL part of the deferred flag_rate rows (D-926e).
+Why: User 2026-12-22 accepted diagnostics A4 and A5.
