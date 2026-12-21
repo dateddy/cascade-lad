@@ -4,7 +4,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
@@ -98,7 +97,7 @@ def _fake_run(root: Path, name: str, seed: int, dataset: str = "bgl") -> None:
     run = root / name
     run.mkdir(parents=True)
     make_frame(seed).to_parquet(run / "scores.parquet", index=False)
-    (run / "config.yaml").write_text(yaml.safe_dump({"dataset": {"name": dataset}}))
+    OmegaConf.save(OmegaConf.create({"dataset": {"name": dataset}}), run / "config.yaml")
 
 
 def _cfg(tmp_path: Path, runs: list[str]) -> dict:

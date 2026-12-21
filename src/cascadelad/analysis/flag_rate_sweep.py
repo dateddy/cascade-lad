@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
+from omegaconf import OmegaConf
 
 from cascadelad.evaluation.metrics import classification_metrics
 from cascadelad.evaluation.report import _cell
@@ -143,7 +143,7 @@ def run_sweep(cfg: Mapping) -> Path:
         scores_path = run / SCORES_FILE
         if not scores_path.is_file():
             raise ValueError(f"{run} has no {SCORES_FILE}")
-        config = yaml.safe_load((run / CONFIG_FILE).read_text(encoding="utf-8"))
+        config = OmegaConf.to_container(OmegaConf.load(run / CONFIG_FILE))
         datasets.add(str(config["dataset"]["name"]))
         frame = pd.read_parquet(scores_path)
         per_run[run.name] = sweep_run(frame, cfg["score_column"], cfg["targets"])
