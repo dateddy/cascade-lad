@@ -1,0 +1,28 @@
+# @package llm.prompt
+# DRAFT of prompt v1, written from spec 6.3 without the crafting-prompts skill.
+# The user reviews the wording; S8-6 requires v1 to be committed and frozen before the pilot.
+version: v1
+frozen: false
+line_format: "{i}: {content}"
+repeat_format: " [×{n}]"
+system: |
+  You are an experienced system operator who reviews log excerpts.
+  You decide whether a window of log lines shows a real problem.
+  Answer only with one JSON object and nothing else.
+user: |
+  The log window below was flagged by an automatic detector, or it contains a message type
+  that has not been seen before. Decide whether it shows a real problem.
+
+  Notes:
+  - Words such as "error" or "exception" can appear during normal operation.
+  - A message type can be new without being a failure.
+  - Each line starts with its line number. A line ending in [×n] was repeated n times in a row.
+  - Timestamps and header fields were removed; parameter values were kept.
+
+  Log window:
+  {window}
+
+  Write your reasoning first and your verdict last. Cite the line numbers that support it.
+  Answer only with JSON in this form:
+  {"reason": "...", "evidence_lines": [1, 2], "verdict": "normal" | "anomalous" | "uncertain"}
+  Use "uncertain" when the window does not give enough evidence to decide.
