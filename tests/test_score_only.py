@@ -13,7 +13,7 @@ from omegaconf import OmegaConf
 from cascadelad.detectors.base import Detector
 from cascadelad.detectors.deeplog import DeepLogDetector
 from cascadelad.methods.detector_only import strip_labels
-from cascadelad.methods.pipeline import run_pipeline
+from cascadelad.methods.pipeline import check_end_token, run_pipeline
 from cascadelad.utils.run import setup_logging
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -188,3 +188,24 @@ def test_d7_0_config_keys():
     plain = OmegaConf.to_container(cfg, resolve=True)
     assert plain["score_from"] == "runs/2026-12-10_bgl_deeplog_chrono_seed1"
     assert plain["model"]["window_score"] == "count_outside_topg"
+
+
+def test_fixed_window_rejects_end_token(tmp_path):
+    """D-a402: the end of a fixed window is artificial, so end_token=true is refused."""
+    cfg = load_cfg()
+    cfg["dataset"]["grouping"] = {"mode": "fixed", "size": 100, "step": 100}
+    assert cfg["model"]["end_token"] is True
+    with pytest.raises(ValueError) as err:
+        run_in(tmp_path / "run", cfg)
+    assert "dataset.grouping.mode" in str(err.value)
+    assert "model.end_token" in str(err.value)
+    assert not (tmp_path / "run" / "metrics.json").exists()
+
+
+def test_fixed_window_accepts_model_without_end_token():
+    """PCA on BGL has no end_token key; DeepLog with end_token=false and sessions also pass."""
+    fixed = {"grouping": {"mode": "fixed"}}
+    check_end_token({"dataset": fixed, "model": {"name": "pca"}})
+    check_end_token({"dataset": fixed, "model": {"name": "deeplog", "end_token": False}})
+    session = {"grouping": {"mode": "session"}}
+    check_end_token({"dataset": session, "model": {"name": "deeplog", "end_token": True}})

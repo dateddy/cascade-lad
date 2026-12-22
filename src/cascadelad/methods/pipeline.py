@@ -31,6 +31,15 @@ SCORE_FROM_KEYS = ("seed", "dataset", "parser", "split", "vocab")
 SCORE_FROM_FREE_MODEL_KEYS = ("window_score", "device", "training")
 
 
+def check_end_token(cfg: Mapping) -> None:
+    """Refuse an end-of-session target on fixed windows, whose end is artificial (D-a402)."""
+    if cfg["dataset"]["grouping"]["mode"] == "fixed" and cfg["model"].get("end_token"):
+        raise ValueError(
+            "dataset.grouping.mode=fixed needs model.end_token=false, got true: "
+            "the end of a fixed window is artificial (D-a402)"
+        )
+
+
 def check_score_from(cfg: Mapping, source: Mapping) -> None:
     """Raise ValueError listing every config key that differs from the source run (D7-0)."""
     problems = [
@@ -91,6 +100,7 @@ def run_pipeline(
     detector (cfg["model"]) goes through the threshold policy cfg["threshold"]. Writes
     metrics.json and scores.parquet to `run_dir`.
     """
+    check_end_token(cfg)
     policy = cfg["threshold"]
     checkpoint = score_from_checkpoint(cfg)
     detectors: dict[str, Detector] = {}

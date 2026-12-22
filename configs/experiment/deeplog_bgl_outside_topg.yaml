@@ -12,5 +12,6 @@ note: deeplog_bgl_outside_topg
 
 model:
   window_score: count_outside_topg
+  end_token: false  # fixed windows: their end is artificial (D-a402)
 
 score_from: ${paths.runs_dir}/2026-12-10_bgl_deeplog_chrono_seed${seed}
