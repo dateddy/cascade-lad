@@ -431,3 +431,7 @@ Why: User 2026-12-23: the definition is general knowledge; the one-line rule is 
 ## D-b744 · 2026-12-23 · llm · feat/stage-8-smoke
 Adds to D-1e64 and D-c479; replaces only "called directly, not through OpenRouter" in D-1e64. The verifier calls Qwen3.5-9B through OpenRouter, pinned to DeepInfra (provider.only = [deepinfra], bf16 only, require_parameters) with fallbacks off; a response whose provider field is not DeepInfra raises an error and is not cached. The rest of D-1e64 stays, including: results of two providers are never mixed. The key is read from OPENROUTER_API_KEY.
 Why: User 2026-12-23, before any LLM verdict: the risk of OpenRouter is a silent change of provider, and the pin prevents it.
+
+## D-afe2 · 2026-12-23 · llm · feat/stage-8-smoke
+Adds to D-f18d. An answer with null or blank content is a format error of that window, not a failed call: it uses the same single reminder; if the second answer is unusable too, verdict null, format_error = true, and the run goes on. A blank answer is not cached. Any other client error (network, HTTP, missing key, reasoning, malformed response, wrong upstream) stops the whole run, which continues from the cache when started again.
+Why: User 2026-12-23, before any LLM verdict: a blank answer is the model's output for one window; the other errors affect every window.

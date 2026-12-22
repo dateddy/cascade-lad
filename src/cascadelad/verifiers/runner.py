@@ -1,0 +1,274 @@
+"""Run the verifier on a list of windows and write the verdicts (S8-4).
+
+`run_windows` takes any list of prompts, so the smoke test, the pilot and LLM-only share it. An
+answer without content is a format error of its window; every other client error stops the run,
+which continues from the cache when it is started again.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from cascadelad.utils.run import log_section
+from cascadelad.verifiers.client import (
+    EmptyContentError,
+    LLMClient,
+    LLMResponse,
+    ReasoningInResponseError,
+)
+from cascadelad.verifiers.verdict import decide
+from cascadelad.verifiers.windows import (
+    WindowPrompt,
+    build_prompts,
+    fixed_windows,
+    load_content,
+    processed_windows,
+    select_smoke,
+)
+
+MODES = ("probe", "smoke", "prompt_stats")
+VERDICTS_FILE = "verdicts.jsonl"
+PROMPTS_FILE = "prompts.jsonl"
+METRICS_FILE = "metrics.json"
+NO_VERDICT = "none"  # share of windows whose verdict is null (format errors)
+EVIDENCE_FLAGS = ("evidence_missing", "evidence_over_limit")
+
+
+def _total(values: Sequence[float | None]) -> float | None:
+    """Sum of the reported values; None when no call reported one."""
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
+def verify_window(
+    prompt: WindowPrompt,
+    complete: Callable[[Sequence[Mapping[str, str]]], LLMResponse],
+    verdict_cfg: Mapping[str, Any],
+) -> dict:
+    """The verdicts.jsonl record of one window; tokens, latency and cost add up over its calls."""
+    replies: list[LLMResponse] = []
+
+    def call(messages: Sequence[Mapping[str, str]]) -> LLMResponse:
+        try:
+            reply = complete(messages)
+        except EmptyContentError as err:  # a format error: it uses the one reminder
+            if err.response is None:
+                raise
+            reply = err.response
+        replies.append(reply)
+        return reply
+
+    v = decide(call, prompt.messages, verdict_cfg, prompt.n_lines)
+    return {
+        "id": prompt.window_id,
+        "prompt_chars": prompt.chars,
+        "prompt_tokens": sum(r.prompt_tokens for r in replies),
+        "completion_tokens": sum(r.completion_tokens for r in replies),
+        "reasoning_tokens": _total([r.reasoning_tokens for r in replies]),
+        "latency_ms": sum(r.latency_ms for r in replies),
+        "cost": _total([r.cost for r in replies]),
+        "calls": len(replies),
+        "finish_reason": replies[-1].finish_reason,
+        "upstream": replies[-1].upstream,
+        "model": replies[-1].model,
+        "verdict": v.verdict,
+        "format_error": v.format_error,
+        "reason": v.reason,
+        "evidence_lines": v.evidence_lines,
+        "evidence_dropped": v.evidence_dropped,
+        "evidence_missing": v.evidence_missing,
+        "evidence_over_limit": v.evidence_over_limit,
+        "raw_outputs": v.raw_outputs,
+    }
+
+
+def run_windows(
+    prompts: Sequence[WindowPrompt],
+    client: LLMClient,
+    verdict_cfg: Mapping[str, Any],
+    run_dir: Path,
+    logger: logging.Logger,
+) -> list[dict]:
+    """Verify the windows in order; each record is on disk before the next window starts."""
+    records: list[dict] = []
+    with open(run_dir / VERDICTS_FILE, "w", encoding="utf-8") as f:
+        for prompt in prompts:
+            try:
+                record = verify_window(prompt, client.complete, verdict_cfg)
+            except Exception as err:
+                logger.error(
+                    "stopped at window %s after %d of %d: %s: %s. Finished calls are cached: "
+                    "run again with overwrite=true to continue.",
+                    prompt.window_id,
+                    len(records),
+                    len(prompts),
+                    type(err).__name__,
+                    err,
+                )
+                raise
+            records.append(record)
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            f.flush()
+    return records
+
+
+def _spread(values: Sequence[float]) -> dict[str, float]:
+    p50, p95 = np.percentile(values, [50, 95])
+    return {"median": float(p50), "p95": float(p95), "max": float(max(values))}
+
+
+def summarize(records: Sequence[Mapping], cfg: Mapping, stats: Mapping) -> dict:
+    """metrics.json of a verifier run; tokens and latency are per window, retries included."""
+    n = len(records)
+    verdicts = [r["verdict"] or NO_VERDICT for r in records]
+    names = [*cfg["llm"]["verdict"]["labels"], NO_VERDICT]
+    return {
+        "mode": cfg["verify"]["mode"],
+        "model": cfg["llm"]["model"],
+        "provider": cfg["llm"]["provider"],
+        "served_models": sorted({str(r["model"]) for r in records}),
+        "upstreams": sorted({str(r["upstream"]) for r in records}),
+        "prompt_version": cfg["llm"]["prompt"]["version"],
+        "n_windows": n,
+        "format_errors": sum(r["format_error"] for r in records),
+        "reminded_windows": sum(r["calls"] > 1 for r in records),
+        "verdict_count": {name: verdicts.count(name) for name in names},
+        "verdict_share": {name: verdicts.count(name) / n for name in names},
+        **{flag: sum(r[flag] for r in records) for flag in EVIDENCE_FLAGS},
+        "evidence_dropped": sum(r["evidence_dropped"] for r in records),
+        "prompt_tokens": _spread([r["prompt_tokens"] for r in records]),
+        "completion_tokens": _spread([r["completion_tokens"] for r in records]),
+        "latency_ms": _spread([r["latency_ms"] for r in records]),
+        "cost": {
+            "calls": sum(r["calls"] for r in records),
+            "prompt_tokens": sum(r["prompt_tokens"] for r in records),
+            "completion_tokens": sum(r["completion_tokens"] for r in records),
+            "reasoning_tokens": _total([r["reasoning_tokens"] for r in records]),
+            "credits": _total([r["cost"] for r in records]),
+            "api_calls_this_run": stats["api"]["calls"],
+            "cache_hits_this_run": stats["cache"]["hits"],
+        },
+    }
+
+
+def _n_distinct(prompts: Sequence[WindowPrompt]) -> int:
+    """Windows with the same text share one cached answer."""
+    return len({json.dumps(p.messages) for p in prompts})
+
+
+def _length_summary(prompts: Sequence[WindowPrompt]) -> dict:
+    chars = [p.chars for p in prompts]
+    return {
+        "n_windows": len(prompts),
+        "n_distinct_prompts": _n_distinct(prompts),
+        **_spread(chars),
+        "p99": float(np.percentile(chars, 99)),
+        "total": sum(chars),
+    }
+
+
+def _write_prompts(prompts: Sequence[WindowPrompt], path: Path) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        for p in prompts:
+            row = {"id": p.window_id, "prompt_chars": p.chars, "messages": p.messages}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _write_metrics(metrics: Mapping, run_dir: Path, logger: logging.Logger) -> None:
+    path = run_dir / METRICS_FILE
+    path.write_text(json.dumps(metrics, indent=1, ensure_ascii=False), encoding="utf-8")
+    log_section(logger, "metrics", metrics)
+    log_section(logger, "outputs", {"metrics": path})
+
+
+def _split_prompts(cfg: Mapping) -> list[WindowPrompt]:
+    """Prompts of a whole processed split, on the content its positions point into."""
+    v = cfg["verify"]["split_windows"]
+    content = load_content({**cfg["dataset"], "max_lines": v["max_lines"]})
+    windows = processed_windows(
+        Path(cfg["paths"]["processed_dir"]) / v["processed_key"], v["split"]
+    )
+    return build_prompts(windows, content, cfg["llm"]["prompt"])
+
+
+def run(cfg: Mapping, run_dir: Path, logger: logging.Logger, **client_args: Any) -> None:
+    """Run the mode in ``cfg["verify"]``. `client_args` go to `LLMClient` (tests: transport, env).
+
+    A dry run and `prompt_stats` build the prompts, write them and never create a client.
+    """
+    v, prompt_cfg = cfg["verify"], cfg["llm"]["prompt"]
+    if v["mode"] not in MODES:
+        raise ValueError(f"unknown verify.mode {v['mode']!r}, expected one of {MODES}")
+    content = load_content(cfg["dataset"])
+    slice_prompts = build_prompts(
+        fixed_windows(content, cfg["dataset"]["grouping"]), content, prompt_cfg
+    )
+    selected = select_smoke(slice_prompts, v["n_longest"], v["n_random"], v["seed"])
+    if v["mode"] == "probe":
+        selected = [selected[v["probe_index"]]]
+    log_section(
+        logger,
+        "data",
+        {
+            "raw_dir": cfg["dataset"]["raw_dir"],
+            "max_lines": cfg["dataset"]["max_lines"],
+            "slice windows": len(slice_prompts),
+            "selected windows": len(selected),
+            "selection seed": v["seed"],
+        },
+    )
+    log_section(
+        logger,
+        "verifier",
+        {
+            "mode": v["mode"],
+            "dry_run": v["dry_run"],
+            "model": cfg["llm"]["model"],
+            "provider": cfg["llm"]["provider"],
+            "prompt version": f"{prompt_cfg['version']} (frozen: {prompt_cfg['frozen']})",
+        },
+    )
+
+    if v["mode"] == "prompt_stats":
+        split = _split_prompts(cfg)
+        _write_prompts(split, run_dir / PROMPTS_FILE)
+        longest = max(p.chars for p in selected)
+        metrics = {
+            "mode": v["mode"],
+            "prompt_version": prompt_cfg["version"],
+            "smoke_chars": _length_summary(selected),
+            "split_chars": _length_summary(split),
+            "split_longer_than_smoke_max": sum(p.chars > longest for p in split),
+        }
+        _write_metrics(metrics, run_dir, logger)
+        return
+    if v["dry_run"]:
+        _write_prompts(selected, run_dir / PROMPTS_FILE)
+        metrics = {
+            "mode": v["mode"],
+            "dry_run": True,
+            "prompt_version": prompt_cfg["version"],
+            "smoke_chars": _length_summary(selected),
+        }
+        _write_metrics(metrics, run_dir, logger)
+        return
+
+    client = LLMClient(cfg["llm"], logger=logger, **client_args)
+    records = run_windows(selected, client, cfg["llm"]["verdict"], run_dir, logger)
+    metrics = summarize(records, cfg, client.stats)
+    _write_metrics({**metrics, "n_distinct_prompts": _n_distinct(selected)}, run_dir, logger)
+    if v["mode"] == "probe":
+        keys = ("upstream", "model", "reasoning_tokens", "finish_reason", "prompt_tokens")
+        keys += ("completion_tokens", "latency_ms", "cost", "verdict", "format_error")
+        log_section(logger, "probe", {k: records[0][k] for k in keys})
+        if records[0]["reasoning_tokens"]:
+            raise ReasoningInResponseError(
+                f"the probe used {records[0]['reasoning_tokens']} reasoning tokens: "
+                "thinking is still on (D-c479)"
+            )

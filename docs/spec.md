@@ -2,7 +2,7 @@
 
 *Last updated: 2026-12-23. Sections 1–12 written; section 0 to be written last.*
 
-*v0.3.3 (2026-12-23, before any LLM verdict): the verifier is called through OpenRouter, pinned to DeepInfra (D-b744). Changed section: 6.3.*
+*v0.3.3 (2026-12-23, before any LLM verdict): the verifier is called through OpenRouter, pinned to DeepInfra (D-b744); an answer without content is a format error (D-afe2). Changed section: 6.3.*
 
 *v0.3.2 (2026-12-23, before any LLM verdict): how the K3 interval is computed and when the pilot is unclear (D-1aa8), how thinking is turned off (D-c479), Q2 dropped (D-1de1), definition of a real problem in the prompt (D-9f93). Changed sections: 4.4, 6.3, 10.2, 12.*
 
@@ -456,7 +456,7 @@ Why:
 **Failure handling**
 Three kinds of failure are kept apart (D-f18d):
 - Network or HTTP error: the call is retried. It is not a verdict and is not cached.
-- Wrong output format: the LLM is asked once more with a format reminder. If that also fails, the window stays flagged with `format_error = true`, and the template's uncertain counter does not rise.
+- Wrong output format: the LLM is asked once more with a format reminder. If that also fails, the window stays flagged with `format_error = true`, and the template's uncertain counter does not rise. An answer with null or blank content is treated the same way and uses the same single reminder (D-afe2).
 - The LLM answers "uncertain": the window stays flagged and the uncertain counter rises (Section 3.5, step 7).
 
 Why:
