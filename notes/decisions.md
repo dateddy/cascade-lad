@@ -357,3 +357,7 @@ Why: User 2026-12-22: test feasibility first; the pilot reads test windows, so p
 ## D-8206 · 2026-12-22 · evaluation · docs/two-gate-cascade
 Gate-1 diagnostics before the cascade: DeepLog window_score=count_outside_topg (declared in spec 6.1) as an added row, and P/R/F1 of detector-only over val flag-rate targets 1, 2, 3, 5, 10% on BGL, showing the jump from 0% to >= 51.6% flagged. Diagnostic rows only; covers the BGL part of the deferred flag_rate rows (D-926e).
 Why: User 2026-12-22 accepted diagnostics A4 and A5.
+
+## D-85ea · 2026-12-22 · evaluation · feat/stage-7-d7-diagnostics
+The BGL Stage 7 DeepLog runs (2026-12-10) trained with end_token=true, against D-a402; BGL DeepLog is retrained with end_token=false, 3 seeds. The old deeplog row stays (D-3500) and a deeplog_noend row is added. The diagnostic deeplog_outside_topg row is replaced by the one rescored from the new checkpoints. Stage 9 gate 1 on BGL uses the new checkpoints.
+Why: User 2026-12-22 approved the runs: the end of a fixed 100-event window is artificial, and the old count scores reach 101 on 100 events.
