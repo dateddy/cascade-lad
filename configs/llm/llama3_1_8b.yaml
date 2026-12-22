@@ -1,0 +1,17 @@
+# @package llm
+# Fallback, K2 in spec 10.2.
+name: llama3_1_8b
+model: meta-llama/Llama-3.1-8B-Instruct
+provider: null
+base_url: null
+# Name of the env variable that holds the API key. Never put the key itself here.
+api_key_env: LLM_API_KEY
+params:
+  temperature: 0
+  max_tokens: 512
+  response_format:
+    type: json_object
+# No thinking mode for this model.
+extra_body: {}
+timeout_s: 60
+cache_dir: cache/llm
