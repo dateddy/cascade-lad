@@ -15,8 +15,9 @@ def main(cfg: DictConfig) -> None:
     plain = OmegaConf.to_container(cfg, resolve=True)
     out_dir = prepare(plain, logger)
     splits = {name: load_split(out_dir, name) for name in SPLITS}
-    vocab = Vocab.from_json(Path(out_dir) / "vocab.json")
-    run_pipeline(plain, splits, vocab.size, logger, run_dir)
+    vocab_path = Path(out_dir) / "vocab.json"
+    vocab = Vocab.from_json(vocab_path)
+    run_pipeline(plain, splits, vocab.size, logger, run_dir, vocab_path=vocab_path)
 
 
 if __name__ == "__main__":

@@ -31,3 +31,12 @@ def test_deeplog_experiments_differ_as_intended():
     assert load("deeplog_hdfs").split.mode == "chronological"
     assert load("deeplog_hdfs_dev").dataset.max_lines == 100000
     assert load("deeplog_hdfs").dataset.max_lines is None
+
+
+@pytest.mark.parametrize("experiment", ["deeplog_bgl", "deeplog_bgl_outside_topg"])
+def test_bgl_deeplog_has_no_end_token(experiment):
+    """D-a402: BGL uses fixed windows, whose end is artificial."""
+    with initialize_config_dir(config_dir=str(CONFIGS), version_base="1.3"):
+        cfg = compose(config_name="config", overrides=[f"experiment={experiment}", "run_name=t"])
+    assert cfg.dataset.grouping.mode == "fixed"
+    assert cfg.model.end_token is False

@@ -1,0 +1,19 @@
+# Gate-1 diagnostic: the D7-2 sweep on windows without <UNK> only (n_unk == 0 in val and test),
+# the windows gate 1 scores while the registry is empty (D-700e). Never a main result.
+# Run: python scripts/flag_rate_sweep.py --config-name flag_rate_sweep_known
+defaults:
+  - flag_rate_sweep
+  - _self_
+
+known_only: true
+runs: null  # replaced by score_groups
+score_groups:  # window_score -> run names or globs; the run config must hold the same window_score
+  min_prob: ["2026-12-22_bgl_deeplog_noend_seed*"]
+  count_outside_topg: ["2026-12-22_bgl_deeplog_noend_outside_topg_seed*"]
+targets: [0.01, 0.02, 0.05, 0.10, 0.15, 0.20, 0.30, 0.50]  # rho grid of spec 4.4, without 100%
+expected:  # checked in every run; a mismatch is an error to investigate, not a number to edit
+  val_windows: 3902
+  test_windows: 4600
+  test_anomalies: 9
+  test_anomalies_all: 805
+output: results/diagnostics/bgl_deeplog_gate1_known_windows.md

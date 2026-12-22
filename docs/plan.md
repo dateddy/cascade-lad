@@ -177,14 +177,14 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 ---
 
 ## Stage 7 follow-up: gate-1 diagnostics (D-8206)
-The three DeepLog BGL runs already hold `scores.parquet` with val and test rows and the columns `n_outside_topg` and `n_unk`, so a first look needs no model run. The logged rows use the score-only path of D7-0, so DeepLog is not retrained.
+The three DeepLog BGL runs already hold `scores.parquet` with val and test rows and the columns `n_outside_topg` and `n_unk`, so a first look needs no model run. Those runs trained with `end_token=true`, against D-a402, so DeepLog BGL was retrained with `end_token=false` (3 seeds, `2026-12-22_bgl_deeplog_noend_seed{0,1,2}`, D-85ea). The logged D7-1 rows score the new checkpoints through the score-only path of D7-0.
 
 **Files:** `scripts/evaluate.py` and `methods/pipeline.py` (option to load `checkpoints/best.pt` from an earlier run and score without training).
 
 **Done when:**
-- **D7-0** Score-only path: on each Stage 7 BGL run, loading its `best.pt` and scoring reproduces that run's `scores.parquet` exactly. Gate 1 in Stage 9 uses the same path (spec 6.1).
-- **D7-1** DeepLog BGL with `window_score=count_outside_topg` (3 seeds) is a logged run through `ex` and an added row in `results/tables/bgl.md`; the `min_prob` row is unchanged (D-3500).
-- **D7-2** Detector-only P, R, F1 and realized test flag rate on BGL for val flag-rate targets 1, 2, 3, 5 and 10% are written as a diagnostic table, with the tie-rule comparison (`>` or `>=`) chosen for each target. Diagnostic only, never a main row.
+- **D7-0** Score-only path: on each BGL DeepLog run (Stage 7 and the retrained runs of D-85ea), loading its `best.pt` and scoring reproduces that run's `scores.parquet` exactly. Gate 1 in Stage 9 uses the same path (spec 6.1). **Done 2026-12-22**: identical on all 6 runs (E-4f04, E-4c02, E-0feb; E-2186, E-646c, E-a72f).
+- **D7-1** DeepLog BGL with `window_score=count_outside_topg` (3 seeds) is a logged run through `ex` and an added row in `results/tables/bgl.md`; the Stage 7 `min_prob` row is unchanged (D-3500) and the retrained runs are an added row, `deeplog_noend` (D-85ea). **Done 2026-12-22**: E-e66d, E-cfcc, E-daa5; the table only gained rows.
+- **D7-2** Detector-only P, R, F1 and realized test flag rate on BGL for val flag-rate targets 1, 2, 3, 5 and 10% are written as a diagnostic table, with the tie-rule comparison (`>` or `>=`) chosen for each target. Diagnostic only, never a main row. **Done 2026-12-22**: `results/diagnostics/bgl_deeplog_flag_rate_sweep.md`. The same sweep on windows without `<UNK>` (D-700e) is in `results/diagnostics/bgl_deeplog_gate1_known_windows.md`; findings are in `docs/stage7_baselines.md`.
 
 ## Stage 8: LLM verifier, smoke test and pilot
 **Files:** `src/cascadelad/verifiers/client.py` (cached client: key = hash of prompt, model and params; logs tokens and latency; API key read from the environment only), `verifiers/prompt.py` (window → numbered content lines, timestamps and headers removed, consecutive repeats collapsed to `[×n]`; prompt v1, written with the `crafting-prompts` skill), `verifiers/verdict.py` (JSON parsing, one retry with a format reminder, then `uncertain`), `configs/llm/qwen3_5_9b.yaml`, `configs/llm/llama3_1_8b.yaml` (fallback), `scripts/verify_windows.py` (runs the verifier on a chosen set of windows: smoke, pilot, LLM-only), `scripts/contamination_check.py`.
@@ -200,7 +200,7 @@ The three DeepLog BGL runs already hold `scores.parquet` with val and test rows 
 - **S8-6** (Recorded check) Pilot (D-6367): the 50 most frequent test `<UNK>` templates by event count, up to K = 3 of each template's earliest windows in time order. Prompt v1 is committed and logged before the run; labels are read only by the evaluation step after every verdict is written. Reported: stage-1 false positives cleared, true positives lost, verdict shares, format errors, calls and tokens. Go/no-go recorded in the decision log on 2027-01-04: go if false positives cleared > true positives lost (K3). After the pilot the prompt changes only for output format.
 
 ## Stage 9: Two-gate cascade
-**Files:** `src/cascadelad/verifiers/registry.py` (template states and counters, keyed by the Drain id), `methods/cascade.py` (routing, gate 1 with ALLOWED events deleted, causal replay), `methods/llm_only.py`, `configs/cascade/two_gate.yaml` (K = 3, U = 3, routing rule), experiment configs for LLM-only on BGL, the cascade on BGL and the HDFS sample. Gate 1 loads the Stage 7 checkpoints through the score-only path (D7-0). Spec 3.5 is the reference for every rule.
+**Files:** `src/cascadelad/verifiers/registry.py` (template states and counters, keyed by the Drain id), `methods/cascade.py` (routing, gate 1 with ALLOWED events deleted, causal replay), `methods/llm_only.py`, `configs/cascade/two_gate.yaml` (K = 3, U = 3, routing rule), experiment configs for LLM-only on BGL, the cascade on BGL and the HDFS sample. Gate 1 loads trained checkpoints through the score-only path (D7-0): on BGL the `end_token=false` runs `2026-12-22_bgl_deeplog_noend_seed{0,1,2}` (D-85ea), on HDFS the Stage 7 runs. Spec 3.5 is the reference for every rule.
 
 **Done when:**
 - **S9-1** Registry (unit tests, D-f17c): K normal verdicts on K different normalized windows → ALLOWED; the same normalized window counted twice counts once; one anomalous verdict → FLAGGED; U uncertain verdicts → ESCALATED; uncertain counts toward neither K nor FLAGGED.

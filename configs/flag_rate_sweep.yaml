@@ -1,0 +1,22 @@
+# D7-2 diagnostic: val flag-rate sweep of saved scores, both tie rules. Never a main result.
+# Run: python scripts/flag_rate_sweep.py
+defaults:
+  - _self_
+  - evaluation: default
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+runs_dir: runs
+runs: ["2026-12-22_bgl_deeplog_noend_seed*"]  # names or globs under runs_dir (D-85ea)
+score_column: score_deeplog
+targets: [0.01, 0.02, 0.03, 0.05, 0.10]  # val flag-rate targets
+known_only: false  # true: keep only windows with n_unk == 0, see flag_rate_sweep_known.yaml
+output: results/diagnostics/bgl_deeplog_flag_rate_sweep.md
+decimals: ${evaluation.decimals}
+tau_gap_decimals: 1  # 1 - tau is printed in scientific notation: tau rounds to 1.0000
+std_ddof: ${evaluation.std_ddof}
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null

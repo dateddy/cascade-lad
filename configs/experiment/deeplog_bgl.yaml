@@ -8,3 +8,6 @@ defaults:
   - override /baselines: trivial
 
 note: deeplog_bgl
+
+model:
+  end_token: false  # fixed windows: their end is artificial (D-a402)

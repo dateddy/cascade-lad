@@ -125,3 +125,38 @@ def test_start_run_logs_overrides(hydra_env, tmp_path):
     log = (run_dir / "run.log").read_text(encoding="utf-8")
     assert "config: configs/experiment/prepare_bgl_dev.yaml" in log
     assert "overrides: ['experiment=prepare_bgl_dev'" in log
+
+
+@pytest.fixture
+def source_run(tmp_path):
+    """A finished run dir named "src", with a nested file, and its content by relative path."""
+    src = tmp_path / "src"
+    (src / "checkpoints").mkdir(parents=True)
+    for name in ("config.yaml", "git_commit.txt", "run.log", "metrics.json", "checkpoints/best.pt"):
+        (src / name).write_text(f"original {name}", encoding="utf-8")
+    return src
+
+
+def dir_content(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("spelling", ["src", "other/../src"])
+def test_start_run_refuses_score_from_dir(cfg, tmp_path, source_run, spelling):
+    """run_name = the score_from run: refused before any write, even with overwrite=true."""
+    before = dir_content(source_run)
+    cfg.run_name = "src"
+    cfg.overwrite = True
+    cfg.score_from = f"{tmp_path.as_posix()}/{spelling}"
+    with pytest.raises(ValueError, match=r"run_name.*score_from"):
+        start_run(cfg, "configs/config.yaml")
+    assert dir_content(source_run) == before
+
+
+def test_start_run_allows_other_dir_with_score_from(cfg, tmp_path, source_run):
+    before = dir_content(source_run)
+    cfg.score_from = str(source_run)
+    run_dir, _ = start_run(cfg, "configs/config.yaml")
+    assert run_dir == tmp_path / "t"
+    assert (run_dir / "config.yaml").is_file()
+    assert dir_content(source_run) == before

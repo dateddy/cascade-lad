@@ -12,7 +12,7 @@ min_seeds: 3  # S7-3: a configuration with fewer seeds fails the script
 decimals: ${evaluation.decimals}  # D-c59c
 std_ddof: ${evaluation.std_ddof}  # D-e411
 # config.yaml keys that may differ between runs of one label (dotted paths)
-ignore_config_keys: [seed, run_name, split.seed, device, overwrite, paths]
+ignore_config_keys: [seed, run_name, split.seed, device, overwrite, paths, score_from]  # score_from: per-seed source run (D7-0)
 reported_files:  # paper numbers, printed apart, never averaged (S7-4)
   - configs/reported/hdfs.yaml
   - configs/reported/bgl.yaml
@@ -23,6 +23,10 @@ reported_files:  # paper numbers, printed apart, never averaged (S7-4)
 methods:
   - {label: pca, runs: ["2026-12-10_hdfs_pca_chrono_seed*", "2026-12-10_bgl_pca_chrono_seed*"]}
   - {label: deeplog, runs: ["2026-12-10_hdfs_deeplog_chrono_seed*", "2026-12-10_bgl_deeplog_chrono_seed*"]}
+  # BGL retrained with end_token=false (D-85ea); the row above keeps the end_token=true runs (D-3500)
+  - {label: deeplog_noend, runs: ["2026-12-22_bgl_deeplog_noend_seed*"]}
+  # D7-1: the deeplog_noend checkpoints rescored with window_score=count_outside_topg (D7-0)
+  - {label: "deeplog_noend_outside_topg (diagnostic)", runs: ["2026-12-22_bgl_deeplog_noend_outside_topg_seed*"]}
   # 2026-12-10_hdfs_deeplog_random_seed0 is a labeled comparison, not listed (D-7c4e)
 
 hydra:

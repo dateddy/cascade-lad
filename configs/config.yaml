@@ -16,6 +16,9 @@ run_name: ???
 seed: 0
 device: cpu
 overwrite: false
+# run dir of an earlier run; when set, the primary detector loads <score_from>/checkpoints/best.pt
+# and scores without training (D7-0). Relative to the repo root, like paths.runs_dir.
+score_from: null
 
 paths:
   runs_dir: runs

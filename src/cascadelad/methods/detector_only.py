@@ -90,6 +90,7 @@ def run_detector_only(
     rule_threshold: float | None,
     eval_cfg: Mapping,
     eval_mask: np.ndarray | None = None,
+    fit: bool = True,
 ) -> MethodResult:
     """Fit on train (+ val for early stopping), score val and test, threshold, evaluate on test.
 
@@ -97,9 +98,11 @@ def run_detector_only(
     D-47fc); every other detector gets tau from the threshold policy applied to val scores.
     `eval_mask` (one bool per test window, built from event ids only) adds a dedup view of the
     test metrics (D-8293); it changes neither scores, threshold nor the main metrics.
+    `fit=False` skips training: the detector already holds loaded weights (score-only, D7-0).
     """
     train, val, test = (strip_labels(splits[s]) for s in ("train", "val", "test"))
-    detector.fit(train, val)
+    if fit:
+        detector.fit(train, val)
     val_scores = detector.score(val)
     with Timer() as timer:
         test_scores = detector.score(test)
