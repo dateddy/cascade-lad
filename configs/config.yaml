@@ -8,6 +8,7 @@ defaults:
   - threshold: val_percentile
   - model: null
   - baselines: null
+  - llm: null
   - experiment: null
   - override hydra/job_logging: none
   - override hydra/hydra_logging: none

@@ -380,3 +380,6 @@ Why: User 2026-12-22 asked for it after the retrain; both files were out of scop
 ## D-dd1a · 2026-12-22 · llm · feat/stage-8-s8-2-prompt
 Prompt v1 (configs/llm/prompt/v1.yaml) is frozen as drafted from spec 6.3 (frozen: true). v1 is never edited; a wording change goes into a new version file (v2, ...) and is logged. After the pilot only output-format changes are allowed (D-6367).
 Why: User 2026-12-22: freeze v1 now so runs can start; the wording is revised later as a new version.
+## D-ca40 · 2026-12-22 · llm · feat/stage-8-s8-1-client
+The LLM cache key is sha256 of messages, model, request params (incl. extra_body) and llm.provider; it never holds the API key or base_url. The provider is also stored in each cache record.
+Why: User 2026-12-22: a later switch to another provider or a local server must not reuse cached answers of the hosted one (precision and serving can change outputs).

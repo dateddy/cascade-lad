@@ -1,0 +1,20 @@
+# @package llm
+name: qwen3_5_9b
+# Hugging Face id; the provider's model id may differ, confirm at S8-4 (D-0d09).
+model: Qwen/Qwen3.5-9B
+# Hosted provider is chosen at S8-4; the client refuses to call while these are null.
+provider: null
+base_url: null
+# Name of the env variable that holds the API key. Never put the key itself here.
+api_key_env: LLM_API_KEY
+params:
+  temperature: 0
+  max_tokens: 512
+  response_format:
+    type: json_object
+# Thinking off (D-0d09); provider-specific, checked at S8-4.
+extra_body:
+  chat_template_kwargs:
+    enable_thinking: false
+timeout_s: 60
+cache_dir: cache/llm
