@@ -14,4 +14,10 @@ params:
 # No thinking mode for this model.
 extra_body: {}
 timeout_s: 60
+# Network errors, timeouts, HTTP 429 and 5xx only (D-f18d); not part of the cache key.
+retry:
+  max_retries: 4
+  backoff_initial_s: 1
+  backoff_multiplier: 2
+  backoff_max_s: 30
 cache_dir: cache/llm
