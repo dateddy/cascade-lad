@@ -5,7 +5,8 @@ runs replay offline without one. It never enters the cache key, the cache file, 
 config.
 
 Only a usable response is cached. Network errors, timeouts, HTTP 429 and 5xx are retried with
-backoff (D-f18d); a response with reasoning (D-1e64), without content or without choices raises.
+backoff (D-f18d), also when a gateway reports them in the body of an HTTP 200; a response with
+reasoning (D-1e64), from another upstream than expected, without content or without choices raises.
 """
 
 from __future__ import annotations
@@ -27,8 +28,9 @@ Transport = Callable[[str, dict, str, float], dict]
 
 HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVER_ERROR_MIN = 500
-REASONING_FIELDS = ("reasoning_content", "reasoning")
+REASONING_FIELDS = ("reasoning_content", "reasoning", "reasoning_details")
 THINK_TAGS = ("<think>", "</think>")
+MAX_ERROR_DETAIL_CHARS = 300  # of the provider's message, in exceptions and logs
 
 
 class MissingAPIKeyError(RuntimeError):
@@ -52,11 +54,22 @@ class MalformedResponseError(RuntimeError):
 
 
 class EmptyContentError(RuntimeError):
-    """The message content is null or blank."""
+    """The message content is null or blank.
+
+    ``response`` keeps the tokens, latency and finish_reason of the rejected answer (text "").
+    """
+
+    def __init__(self, message: str, response: LLMResponse | None = None) -> None:
+        super().__init__(message)
+        self.response = response
 
 
 class ReasoningInResponseError(RuntimeError):
     """The response holds reasoning although thinking must be off (D-1e64)."""
+
+
+class UpstreamMismatchError(RuntimeError):
+    """A gateway answered from another provider than llm.expected_upstream, or named none."""
 
 
 def http_transport(base_url: str, body: dict, api_key: str, timeout_s: float) -> dict:
@@ -84,6 +97,11 @@ class LLMResponse:
     key: str
     finish_reason: str | None
     cache_read_ms: float | None = None  # None when the call was real
+    # As reported in the response; None when it does not say.
+    upstream: str | None = None  # provider that served the call behind a gateway
+    model: str | None = None
+    reasoning_tokens: int | None = None
+    cost: float | None = None  # usage.cost, in the gateway's own unit (OpenRouter: credits)
 
 
 def cache_key(
@@ -113,6 +131,70 @@ def _usage(raw: object) -> tuple[int, int]:
     usage = raw.get("usage") if isinstance(raw, dict) else None
     usage = usage if isinstance(usage, dict) else {}
     return int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+
+
+def _reported(raw: object) -> dict:
+    """What the response says about itself: LLMResponse's upstream, model, reasoning, cost."""
+    raw = raw if isinstance(raw, dict) else {}
+    usage = raw.get("usage") if isinstance(raw.get("usage"), dict) else {}
+    details = usage.get("completion_tokens_details")
+    details = details if isinstance(details, dict) else {}
+    return {
+        "upstream": raw.get("provider"),
+        "model": raw.get("model"),
+        "reasoning_tokens": details.get("reasoning_tokens"),
+        "cost": usage.get("cost"),
+    }
+
+
+def _body_error(raw: object) -> tuple[int, str] | None:
+    """(code, message) of an error sent inside an HTTP 200 body, else None.
+
+    It sits at the top level, or in choices[0] when generation failed half way. An ``error``
+    without a numeric code is left to `_usable_text`, which finds no completion.
+    """
+    if not isinstance(raw, dict):
+        return None
+    holders: list[object] = [raw]
+    choices = raw.get("choices")
+    if isinstance(choices, list) and choices:
+        holders.append(choices[0])
+    for holder in holders:
+        error = holder.get("error") if isinstance(holder, dict) else None
+        if isinstance(error, dict):
+            try:
+                return int(error["code"]), str(error.get("message") or "")
+            except (KeyError, TypeError, ValueError):
+                continue
+    return None
+
+
+def _http_error_detail(err: urllib.error.HTTPError) -> str:
+    """The provider's message in the body of an HTTP error; "" when there is none to read."""
+    try:
+        body = err.read().decode("utf-8", errors="replace")
+    except Exception:  # the status is what matters: a body that cannot be read is no new failure
+        return ""
+    try:
+        return str(json.loads(body)["error"]["message"])
+    except (ValueError, KeyError, TypeError):
+        return body
+
+
+def _detail(message: str, api_key: str) -> str:
+    """`message` as a suffix for an exception: one line, cut, and never with the API key."""
+    text = " ".join(message.replace(api_key, "[API key]").split())
+    return f": {text[:MAX_ERROR_DETAIL_CHARS]}" if text else ""
+
+
+def _check_upstream(raw: object, expected: str | None) -> None:
+    if expected is None:
+        return
+    upstream = _reported(raw)["upstream"]
+    if not isinstance(upstream, str) or upstream.casefold() != expected.casefold():
+        raise UpstreamMismatchError(
+            f"response came from provider {upstream!r}, expected {expected!r}; not cached"
+        )
 
 
 def _usable_text(raw: object) -> tuple[str, str | None]:
@@ -196,21 +278,34 @@ class LLMClient:
                 raw = self._transport(
                     self._cfg["base_url"], body, api_key, float(self._cfg["timeout_s"])
                 )
-                return raw, (time.perf_counter() - start) * 1000.0
+                latency_ms = (time.perf_counter() - start) * 1000.0
+                error = _body_error(raw)
+                if error is None:
+                    return raw, latency_ms
+                code, message = error
+                what = f"error {code} in an HTTP 200 body"
+                detail = _detail(message, api_key)
+                cause: Exception | None = None
+                if not _is_retryable_status(code):
+                    raise LLMHTTPError(f"provider returned {what}; not retried{detail}")
             except urllib.error.HTTPError as err:  # a URLError subclass, so it comes first
-                if not _is_retryable_status(err.code):
-                    raise LLMHTTPError(f"provider returned HTTP {err.code}; not retried") from err
-                cause: Exception = err
                 what = f"HTTP {err.code}"
+                detail = _detail(_http_error_detail(err), api_key)
+                cause = err
+                if not _is_retryable_status(err.code):
+                    raise LLMHTTPError(f"provider returned {what}; not retried{detail}") from err
             except (OSError, http.client.HTTPException) as err:  # URLError, timeout, reset
                 cause = err
                 what = type(err).__name__
+                detail = ""
             except ValueError:  # the body of a 200 response is not JSON
                 raise MalformedResponseError(
                     "response body is not valid JSON; not cached"
                 ) from None
             if attempt == max_retries:
-                raise LLMTransportError(f"{what} after {max_retries + 1} attempts") from cause
+                raise LLMTransportError(
+                    f"{what} after {max_retries + 1} attempts{detail}"
+                ) from cause
             wait = min(delay, float(retry["backoff_max_s"]))
             self._log.warning(
                 "llm retry %d/%d after %s, waiting %.1fs", attempt + 1, max_retries, what, wait
@@ -239,6 +334,7 @@ class LLMClient:
                 key=key,
                 finish_reason=data["finish_reason"],
                 cache_read_ms=(time.perf_counter() - start) * 1000.0,
+                **_reported(data["response"]),
             )
             self.stats["cache"]["hits"] += 1
             self._count_tokens("cache", resp.prompt_tokens, resp.completion_tokens)
@@ -248,16 +344,39 @@ class LLMClient:
             prompt_tokens, completion_tokens = _usage(raw)
             self.stats["api"]["calls"] += 1
             self._count_tokens("api", prompt_tokens, completion_tokens)
-            text, finish_reason = _usable_text(raw)
-            resp = LLMResponse(
-                text=text,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                cached=False,
-                key=key,
-                finish_reason=finish_reason,
+            reported = _reported(raw)
+            # Before the checks, so a rejected response also shows who served it and how.
+            self._log.info(
+                "llm response key=%s upstream=%s model=%s reasoning_tokens=%s cost=%s "
+                "prompt_tokens=%d completion_tokens=%d latency_ms=%.1f",
+                key[:12],
+                reported["upstream"],
+                reported["model"],
+                reported["reasoning_tokens"],
+                reported["cost"],
+                prompt_tokens,
+                completion_tokens,
+                latency_ms,
             )
+            _check_upstream(raw, self._cfg.get("expected_upstream"))
+
+            def build(text: str, finish_reason: str | None) -> LLMResponse:
+                return LLMResponse(
+                    text=text,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    latency_ms=latency_ms,
+                    cached=False,
+                    key=key,
+                    finish_reason=finish_reason,
+                    **reported,
+                )
+
+            try:
+                resp = build(*_usable_text(raw))
+            except EmptyContentError as err:
+                err.response = build("", raw["choices"][0].get("finish_reason"))
+                raise
             self._write_cache(path, resp, raw, messages, model, params, self._cfg["provider"])
 
         self._log.info(

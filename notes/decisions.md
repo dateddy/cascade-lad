@@ -427,3 +427,7 @@ Why: User 2026-12-23 asked for its removal.
 ## D-9f93 · 2026-12-23 · llm · fix/stage-8-sync
 Prompt v2 (still frozen: false) defines a real problem as a fault that needs an operator's attention (crash, hardware fault, failed or aborted operation, loss of data or connectivity) and says that one line showing one is enough to make the window anomalous. Both were written before any LLM verdict existed and do not use test labels.
 Why: User 2026-12-23: the definition is general knowledge; the one-line rule is the window label rule of spec 3.2 (a sequence is anomalous if it holds at least one anomalous line).
+
+## D-b744 · 2026-12-23 · llm · feat/stage-8-smoke
+Adds to D-1e64 and D-c479; replaces only "called directly, not through OpenRouter" in D-1e64. The verifier calls Qwen3.5-9B through OpenRouter, pinned to DeepInfra (provider.only = [deepinfra], bf16 only, require_parameters) with fallbacks off; a response whose provider field is not DeepInfra raises an error and is not cached. The rest of D-1e64 stays, including: results of two providers are never mixed. The key is read from OPENROUTER_API_KEY.
+Why: User 2026-12-23, before any LLM verdict: the risk of OpenRouter is a silent change of provider, and the pin prevents it.
