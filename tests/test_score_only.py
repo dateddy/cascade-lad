@@ -188,7 +188,7 @@ def test_d7_0_config_keys():
             overrides=["experiment=deeplog_bgl_outside_topg", "seed=1", "run_name=t"],
         )
     plain = OmegaConf.to_container(cfg, resolve=True)
-    assert plain["score_from"] == "runs/2026-12-10_bgl_deeplog_chrono_seed1"
+    assert plain["score_from"] == "runs/2026-12-22_bgl_deeplog_noend_seed1"
     assert plain["model"]["window_score"] == "count_outside_topg"
 
 
