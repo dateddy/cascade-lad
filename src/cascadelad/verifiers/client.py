@@ -53,12 +53,19 @@ class LLMResponse:
     key: str
 
 
-def cache_key(messages: Sequence[Mapping[str, str]], model: str, params: Mapping) -> str:
-    """sha256 of messages, model and request params. Holds no API key and no base_url."""
+def cache_key(
+    messages: Sequence[Mapping[str, str]], model: str, params: Mapping, *, provider: str | None
+) -> str:
+    """sha256 of messages, model, request params and provider. Holds no API key, no base_url.
+
+    The provider is part of the key so two providers (or a local server) serving the same model
+    id never share cached answers: precision and serving stack can change the output.
+    """
     payload = {
         "messages": [dict(m) for m in messages],
         "model": model,
         "params": dict(params),
+        "provider": provider,
     }
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
@@ -92,7 +99,7 @@ class LLMClient:
     def complete(self, messages: Sequence[Mapping[str, str]]) -> LLMResponse:
         model = self._cfg["model"]
         params = self._request_params()
-        key = cache_key(messages, model, params)
+        key = cache_key(messages, model, params, provider=self._cfg["provider"])
         path = Path(self._cfg["cache_dir"]) / key[:2] / f"{key}.json"
 
         start = time.perf_counter()
@@ -128,7 +135,7 @@ class LLMClient:
                 cached=False,
                 key=key,
             )
-            self._write_cache(path, resp, messages, model, params)
+            self._write_cache(path, resp, messages, model, params, self._cfg["provider"])
 
         self.stats["calls"] += 1
         self.stats["cache_hits"] += int(resp.cached)
@@ -151,10 +158,12 @@ class LLMClient:
         messages: Sequence[Mapping[str, str]],
         model: str,
         params: Mapping,
+        provider: str | None,
     ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {
             "key": resp.key,
+            "provider": provider,
             "model": model,
             "params": dict(params),
             "messages": [dict(m) for m in messages],

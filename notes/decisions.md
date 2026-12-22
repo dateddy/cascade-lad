@@ -357,3 +357,7 @@ Why: User 2026-12-22: test feasibility first; the pilot reads test windows, so p
 ## D-8206 · 2026-12-22 · evaluation · docs/two-gate-cascade
 Gate-1 diagnostics before the cascade: DeepLog window_score=count_outside_topg (declared in spec 6.1) as an added row, and P/R/F1 of detector-only over val flag-rate targets 1, 2, 3, 5, 10% on BGL, showing the jump from 0% to >= 51.6% flagged. Diagnostic rows only; covers the BGL part of the deferred flag_rate rows (D-926e).
 Why: User 2026-12-22 accepted diagnostics A4 and A5.
+
+## D-ca40 · 2026-12-22 · llm · feat/stage-8-s8-1-client
+The LLM cache key is sha256 of messages, model, request params (incl. extra_body) and llm.provider; it never holds the API key or base_url. The provider is also stored in each cache record.
+Why: User 2026-12-22: a later switch to another provider or a local server must not reuse cached answers of the hosted one (precision and serving can change outputs).

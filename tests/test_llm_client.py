@@ -32,6 +32,7 @@ class FakeTransport:
 def make_cfg(tmp_path, **over):
     cfg = {
         "model": "m",
+        "provider": "provider-a",
         "base_url": "https://example.invalid/v1",
         "api_key_env": "LLM_API_KEY",
         "params": {"temperature": 0, "max_tokens": 16},
@@ -83,7 +84,28 @@ def test_s8_1_cache_key_has_no_secret(tmp_path):
         env={"LLM_API_KEY": "different-key"},
     )
     assert other.complete(MSGS).key == resp.key
-    assert cache_key(MSGS, "m", {"temperature": 0}) == cache_key(MSGS, "m", {"temperature": 0})
+    same = {"provider": "provider-a"}
+    assert cache_key(MSGS, "m", {"temperature": 0}, **same) == cache_key(
+        MSGS, "m", {"temperature": 0}, **same
+    )
+
+
+def test_s8_1_cache_key_includes_provider(tmp_path):
+    """S8-1: a second provider serving the same model id gets its own cache entry and a call."""
+    params = {"temperature": 0}
+    assert cache_key(MSGS, "m", params, provider="provider-a") != cache_key(
+        MSGS, "m", params, provider="provider-b"
+    )
+    assert cache_key(MSGS, "m", params, provider=None) != cache_key(
+        MSGS, "m", params, provider="provider-a"
+    )
+    client_a, transport_a = make_client(tmp_path)
+    client_b, transport_b = make_client(tmp_path, provider="provider-b")
+    first = client_a.complete(MSGS)
+    second = client_b.complete(MSGS)
+    assert len(transport_a.calls) == 1 and len(transport_b.calls) == 1
+    assert not second.cached and second.key != first.key
+    assert client_a.complete(MSGS).cached  # provider A still hits its own entry
 
 
 def test_s8_1_tokens_and_latency_logged(tmp_path, caplog):
