@@ -84,8 +84,22 @@ def hydra_overrides() -> list[str]:
     return [str(o) for o in HydraConfig.get().overrides.task]
 
 
+def check_not_score_from(cfg: DictConfig) -> None:
+    """Refuse a run dir that is the score_from run itself: writing there would destroy it."""
+    score_from = cfg.get("score_from")
+    if score_from is None:
+        return
+    run_dir = Path(cfg.paths.runs_dir) / cfg.run_name
+    if run_dir.resolve() == Path(score_from).resolve():
+        raise ValueError(
+            f"run_name={cfg.run_name} is the score_from run ({score_from}); "
+            "use another run_name (overwrite=true does not allow this)"
+        )
+
+
 def start_run(cfg: DictConfig, config_path: str) -> tuple[Path, logging.Logger]:
     """Create the run dir, snapshot config and git state, and log the [setup] section."""
+    check_not_score_from(cfg)
     run_dir = create_run_dir(Path(cfg.paths.runs_dir), cfg.run_name, cfg.overwrite)
     set_seed(cfg.seed)
     sha, dirty = git_state()

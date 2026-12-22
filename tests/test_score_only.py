@@ -1,6 +1,7 @@
 """D7-0: score-only path. Load best.pt from an earlier run and score without training."""
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
+from cascadelad.data.vocab import Vocab
 from cascadelad.detectors.base import Detector
 from cascadelad.detectors.deeplog import DeepLogDetector
 from cascadelad.methods.detector_only import strip_labels
@@ -58,11 +60,11 @@ def make_splits():
     }
 
 
-def run_in(run_dir: Path, cfg: dict) -> dict:
+def run_in(run_dir: Path, cfg: dict, vocab_path: Path | None = None) -> dict:
     run_dir.mkdir(parents=True, exist_ok=True)
     logger = setup_logging(run_dir)
     try:
-        return run_pipeline(cfg, make_splits(), N_FEATURES, logger, run_dir)
+        return run_pipeline(cfg, make_splits(), N_FEATURES, logger, run_dir, vocab_path=vocab_path)
     finally:
         for handler in list(logger.handlers):
             handler.close()
@@ -209,3 +211,88 @@ def test_fixed_window_accepts_model_without_end_token():
     check_end_token({"dataset": fixed, "model": {"name": "deeplog", "end_token": False}})
     session = {"grouping": {"mode": "session"}}
     check_end_token({"dataset": session, "model": {"name": "deeplog", "end_token": True}})
+
+
+# Written out by hand, not taken from SCORE_FROM_KEYS: dropping a key there must fail a test.
+@pytest.mark.parametrize(
+    ("key", "changed"),
+    [
+        ("seed", 12345),
+        ("dataset", {"max_lines": 7}),
+        ("parser", {"fit_on": "changed"}),
+        ("split", {"mode": "changed"}),
+        ("vocab", {"min_count": 12345}),
+    ],
+)
+def test_score_from_rejects_each_key(source, tmp_path, key, changed):
+    """D7-0: a run that differs from its source in this one key only is refused, naming it."""
+    src, cfg = source
+    bad = score_only_cfg(cfg, src)
+    if isinstance(changed, dict):
+        assert set(changed) <= set(bad[key])  # a real config key, not a new one
+        bad[key].update(changed)
+    else:
+        bad[key] = changed
+    assert bad[key] != cfg[key]
+    with pytest.raises(ValueError, match=rf"(?m)^  {key}: "):
+        run_in(tmp_path / "out", bad)
+    assert not (tmp_path / "out" / "metrics.json").exists()
+
+
+def write_vocab(path: Path, *tokens: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Vocab.build([tokens], {"pad_token": "<PAD>", "unk_token": "<UNK>", "min_count": 1}).to_json(
+        path
+    )
+    return path
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_vocab_hash_written(tmp_path):
+    """Every new run stores the sha256 of its vocab.json."""
+    vocab = write_vocab(tmp_path / "processed" / "vocab.json", "a", "b")
+    run_in(tmp_path / "run", load_cfg(), vocab)
+    saved = (tmp_path / "run" / "vocab_sha256.txt").read_text(encoding="utf-8").strip()
+    assert saved == file_sha256(vocab)
+
+
+def test_vocab_hash_match(source, tmp_path):
+    src, cfg = source
+    vocab = write_vocab(tmp_path / "processed" / "vocab.json", "a", "b")
+    (src / "vocab_sha256.txt").write_text(file_sha256(vocab) + "\n", encoding="utf-8")
+    dst = tmp_path / "score_only"
+    run_in(dst, score_only_cfg(cfg, src), vocab)
+    assert (dst / "scores.parquet").is_file()
+    assert (dst / "vocab_sha256.txt").read_text(encoding="utf-8").strip() == file_sha256(vocab)
+    assert "WARNING" not in (dst / "run.log").read_text(encoding="utf-8")
+
+
+def test_vocab_hash_mismatch(source, tmp_path):
+    """Same config, same vocab size, other templates: refused before anything is scored."""
+    src, cfg = source
+    old = write_vocab(tmp_path / "old" / "vocab.json", "a", "b")
+    new = write_vocab(tmp_path / "new" / "vocab.json", "a", "c")
+    (src / "vocab_sha256.txt").write_text(file_sha256(old) + "\n", encoding="utf-8")
+    dst = tmp_path / "score_only"
+    with pytest.raises(ValueError, match="vocab") as err:
+        run_in(dst, score_only_cfg(cfg, src), new)
+    assert file_sha256(old) in str(err.value)
+    assert file_sha256(new) in str(err.value)
+    for name in ("vocab_sha256.txt", "metrics.json", "scores.parquet"):
+        assert not (dst / name).exists()
+
+
+def test_vocab_hash_missing_in_source_warns(source, tmp_path):
+    """Stage 7 runs have no stored hash: warn, then score as usual."""
+    src, cfg = source
+    assert not (src / "vocab_sha256.txt").exists()
+    vocab = write_vocab(tmp_path / "processed" / "vocab.json", "a", "b")
+    dst = tmp_path / "score_only"
+    run_in(dst, score_only_cfg(cfg, src), vocab)
+    log = (dst / "run.log").read_text(encoding="utf-8")
+    assert "WARNING" in log and "vocab_sha256.txt" in log
+    assert (dst / "scores.parquet").is_file()
+    assert (dst / "vocab_sha256.txt").is_file()

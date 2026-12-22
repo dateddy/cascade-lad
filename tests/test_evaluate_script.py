@@ -1,3 +1,4 @@
+import importlib.util
 import json
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
+from cascadelad.data.vocab import Vocab
 from cascadelad.methods.pipeline import run_pipeline
 from cascadelad.utils.run import setup_logging
 
@@ -107,3 +109,21 @@ def test_experiment_configs_compose(experiment):
     assert cfg["split"]["mode"] == "chronological"
     expected = 100000 if experiment.endswith("_dev") else None
     assert cfg["dataset"]["max_lines"] == expected
+
+
+def test_evaluate_passes_vocab_path(tmp_path, monkeypatch):
+    """scripts/evaluate.py hands the processed vocab.json to run_pipeline, so its hash is stored."""
+    path = CONFIGS.parent / "scripts" / "evaluate.py"
+    spec = importlib.util.spec_from_file_location("evaluate_script", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    vocab = Vocab({"<PAD>": 0, "<UNK>": 1, "a": 2}, "<PAD>", "<UNK>")
+    vocab.to_json(tmp_path / "vocab.json")
+    calls = []
+    monkeypatch.setattr(script, "experiment_config_path", lambda: "configs/config.yaml")
+    monkeypatch.setattr(script, "start_run", lambda cfg, path: (tmp_path / "run", None))
+    monkeypatch.setattr(script, "prepare", lambda cfg, logger: tmp_path)
+    monkeypatch.setattr(script, "load_split", lambda out_dir, name: name)
+    monkeypatch.setattr(script, "run_pipeline", lambda *args, **kwargs: calls.append(kwargs))
+    script.main(OmegaConf.create(load_cfg("baseline_hdfs_pca")))
+    assert calls == [{"vocab_path": tmp_path / "vocab.json"}]

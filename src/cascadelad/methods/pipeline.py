@@ -4,6 +4,7 @@
 here so it can be tested without Hydra or a data download.
 """
 
+import hashlib
 import json
 import logging
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from cascadelad.utils.run import log_section
 METRICS_FILE = "metrics.json"
 SCORES_FILE = "scores.parquet"
 CONFIG_FILE = "config.yaml"
+VOCAB_HASH_FILE = "vocab_sha256.txt"
 # Score-only (D7-0): these top-level keys must equal the source run's, so the loaded weights see
 # the same data, vocab and seed they were trained with.
 SCORE_FROM_KEYS = ("seed", "dataset", "parser", "split", "vocab")
@@ -70,6 +72,30 @@ def score_from_checkpoint(cfg: Mapping) -> Path | None:
     return best
 
 
+def record_vocab_hash(
+    vocab_path: Path, run_dir: Path, score_from: str | None, logger: logging.Logger
+) -> None:
+    """Store the sha256 of vocab.json in `run_dir`, after comparing it with the source run's.
+
+    The config check cannot see a vocab rebuilt by other data code or from other raw files; the
+    loaded weights would then read the wrong template ids. Runs older than this file have no
+    stored hash, so for them a warning is all that is possible.
+    """
+    digest = hashlib.sha256(Path(vocab_path).read_bytes()).hexdigest()
+    if score_from is not None:
+        source_file = Path(score_from) / VOCAB_HASH_FILE
+        if source_file.is_file():
+            source_digest = source_file.read_text(encoding="utf-8").strip()
+            if digest != source_digest:
+                raise ValueError(
+                    f"score_from vocab mismatch: {vocab_path} has sha256 {digest}, "
+                    f"{source_file} has {source_digest}"
+                )
+        else:
+            logger.warning("score_from: %s not found, vocab not compared", source_file)
+    (Path(run_dir) / VOCAB_HASH_FILE).write_text(f"{digest}\n", encoding="utf-8")
+
+
 def describe_policy(threshold_cfg: Mapping) -> str:
     """e.g. "val_percentile(percentile=99)"."""
     args = ", ".join(f"{k}={v}" for k, v in threshold_cfg.items() if k != "method")
@@ -93,16 +119,22 @@ def run_pipeline(
     n_features: int,
     logger: logging.Logger,
     run_dir: Path,
+    vocab_path: Path | None = None,
 ) -> dict:
     """Evaluate the trivial baselines and the primary detector on the test split.
 
     Baselines come first in the table (they are decided by a fixed rule, D-47fc); the primary
     detector (cfg["model"]) goes through the threshold policy cfg["threshold"]. Writes
-    metrics.json and scores.parquet to `run_dir`.
+    metrics.json and scores.parquet to `run_dir`. `vocab_path` is the vocab.json the splits were
+    encoded with; its hash is stored in `run_dir` and, with score_from, checked first.
     """
     check_end_token(cfg)
     policy = cfg["threshold"]
     checkpoint = score_from_checkpoint(cfg)
+    if vocab_path is None:
+        logger.warning("no vocab_path given: vocab hash neither stored nor compared")
+    else:
+        record_vocab_hash(vocab_path, run_dir, cfg.get("score_from"), logger)
     detectors: dict[str, Detector] = {}
     rules: dict[str, float | None] = {}
     for name, bcfg in cfg["baselines"].items():
