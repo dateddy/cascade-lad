@@ -1,10 +1,10 @@
 # @package llm
 name: qwen3_5_9b
-# Hugging Face id; the provider's model id may differ, confirm at S8-4 (D-0d09).
+# Model id at DeepInfra, same as the Hugging Face id (D-0d09, D-1e64).
 model: Qwen/Qwen3.5-9B
-# Hosted provider is chosen at S8-4; the client refuses to call while these are null.
-provider: null
-base_url: null
+# If DeepInfra fails: qwen3_5_9b_together, and the whole experiment is rerun (D-1e64).
+provider: deepinfra
+base_url: https://api.deepinfra.com/v1/openai
 # Name of the env variable that holds the API key. Never put the key itself here.
 api_key_env: LLM_API_KEY
 params:
@@ -12,9 +12,15 @@ params:
   max_tokens: 512
   response_format:
     type: json_object
-# Thinking off (D-0d09); provider-specific, checked at S8-4.
+# Thinking off (D-1e64), in the form both providers document; to be confirmed at S8-4.
 extra_body:
-  chat_template_kwargs:
-    enable_thinking: false
+  reasoning:
+    enabled: false
 timeout_s: 60
+# Network errors, timeouts, HTTP 429 and 5xx only (D-f18d); not part of the cache key.
+retry:
+  max_retries: 4
+  backoff_initial_s: 1
+  backoff_multiplier: 2
+  backoff_max_s: 30
 cache_dir: cache/llm

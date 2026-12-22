@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BGL_REGEX = OmegaConf.load(ROOT / "configs" / "dataset" / "bgl.yaml")["line_regex"]
 HDFS_REGEX = OmegaConf.load(ROOT / "configs" / "dataset" / "hdfs.yaml")["line_regex"]
 PROMPT = OmegaConf.to_container(OmegaConf.load(ROOT / "configs" / "llm" / "prompt" / "v1.yaml"))
+PROMPT_V2 = OmegaConf.to_container(OmegaConf.load(ROOT / "configs" / "llm" / "prompt" / "v2.yaml"))
 
 NODE = "R02-M1-N0-C:J12-U11"
 
@@ -121,3 +122,37 @@ def test_s8_2_prompt_config_frozen():
     assert PROMPT["user"].count("{window}") == 1
     for label in ("normal", "anomalous", "uncertain", "evidence_lines"):
         assert label in PROMPT["user"]
+
+
+@pytest.mark.parametrize("banned", ["flagged", "detector", "not been seen", "new"])
+def test_s8_2_v2_is_neutral(banned):
+    """D-280c: v2 never says why the window was sent to the verifier."""
+    messages = build_messages(render_window(["a", "b"], PROMPT_V2), PROMPT_V2)
+    assert banned in PROMPT["user"].replace("\n", " ")  # the check would catch v1
+    for message in messages:
+        assert banned not in " ".join(message["content"].lower().split())
+
+
+def test_s8_2_v2_window_once_inside_log_tags():
+    """S8-2: {window} appears once, between <log> and </log>."""
+    user = PROMPT_V2["user"]
+    assert user.count("{window}") == user.count("<log>") == user.count("</log>") == 1
+    assert "<log>\n{window}\n</log>" in user
+    rendered = render_window(["a", "b"], PROMPT_V2)
+    assert f"<log>\n{rendered.text}\n</log>" in build_messages(rendered, PROMPT_V2)[1]["content"]
+
+
+def test_s8_2_v2_names_labels_and_fields_in_order():
+    """S8-2, D-280c: all three labels are offered; reason, evidence_lines, verdict in order."""
+    user = PROMPT_V2["user"]
+    fields = [user.index(f'- "{f}":') for f in ("reason", "evidence_lines", "verdict")]
+    assert fields == sorted(fields)
+    for label in ("normal", "anomalous", "uncertain"):
+        assert f'"{label}"' in user[fields[-1] :]
+
+
+def test_s8_2_v2_keeps_v1_system_and_line_format():
+    """D-dd1a: v2 is an unfrozen version that changes only the user part of v1."""
+    assert PROMPT_V2["version"] == "v2" and PROMPT_V2["frozen"] is False
+    for field in ("system", "line_format", "repeat_format"):
+        assert PROMPT_V2[field] == PROMPT[field]

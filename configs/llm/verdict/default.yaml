@@ -1,10 +1,12 @@
 # @package llm.verdict
 labels: [normal, anomalous, uncertain]
-# D-6591: an unparsable answer becomes uncertain, so the window stays flagged.
-on_format_error: uncertain
-# D-6591: exactly one retry with the format reminder.
+# D-f18d: exactly one retry with the format reminder. A second failure gives no verdict
+# (verdict null, format_error true); it is never recorded as "uncertain".
 retries: 1
+# The prompt asks for at most this many evidence lines; a longer list is accepted and counted.
+max_evidence_lines: 5
 format_reminder: >-
-  Your previous answer was not valid JSON in the required format. Answer again
-  with only the JSON object {"reason": "...", "evidence_lines": [...],
-  "verdict": "normal" | "anomalous" | "uncertain"}.
+  Your previous answer was not valid JSON in the required format. Answer again with only one JSON
+  object that has these three fields, in this order: "reason", a string of at most three sentences;
+  "evidence_lines", a list of line numbers, which may be empty; and "verdict", exactly one of
+  "normal", "anomalous" or "uncertain".

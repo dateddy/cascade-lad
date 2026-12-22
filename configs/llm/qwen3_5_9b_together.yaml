@@ -1,0 +1,26 @@
+# @package llm
+# Fallback provider, same model (D-1e64). Never mix its results with DeepInfra's.
+name: qwen3_5_9b_together
+# Model id at Together, same as the Hugging Face id (D-0d09, D-1e64).
+model: Qwen/Qwen3.5-9B
+provider: together
+base_url: https://api.together.ai/v1
+# Its own env variable, so a DeepInfra key is never sent to Together. Never put the key itself here.
+api_key_env: TOGETHER_API_KEY
+params:
+  temperature: 0
+  max_tokens: 512
+  response_format:
+    type: json_object
+# Thinking off (D-1e64), in the form both providers document; to be confirmed at S8-4.
+extra_body:
+  reasoning:
+    enabled: false
+timeout_s: 60
+# Network errors, timeouts, HTTP 429 and 5xx only (D-f18d); not part of the cache key.
+retry:
+  max_retries: 4
+  backoff_initial_s: 1
+  backoff_multiplier: 2
+  backoff_max_s: 30
+cache_dir: cache/llm

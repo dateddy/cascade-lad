@@ -1,6 +1,8 @@
-# Research Spec v0.3.1: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
+# Research Spec v0.3.2: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
-*Last updated: 2026-12-22. Sections 1–12 written; section 0 to be written last.*
+*Last updated: 2026-12-23. Sections 1–12 written; section 0 to be written last.*
+
+*v0.3.2 (2026-12-23, before any LLM verdict): how the K3 interval is computed and when the pilot is unclear (D-1aa8), how thinking is turned off (D-c479), Q2 dropped (D-1de1), definition of a real problem in the prompt (D-9f93). Changed sections: 4.4, 6.3, 10.2, 12.*
 
 *v0.3.1 (2026-12-22, before any LLM verdict): provider and fallback provider (D-1e64), three kinds of LLM failure (D-f18d), cache contents (D-21ca), one neutral prompt (D-280c), smoke test on 150 windows (D-5c2b), pilot on 300 windows (D-77c2), new K3 rule (D-5d8a). Changed sections: 3.5, 4.4, 4.6, 6.3, 9.1, 9.3, 10.1, 10.2, 12.*
 
@@ -269,10 +271,13 @@ Rules for reported numbers:
 - **HDFS.** LLM-only on HDFS is dropped in v0.3. The cascade's LLM verifies a stratified sample of gate-1 flagged test sessions; the sample size is fixed from the BGL cost figures and logged (D-086d).
 - **Smoke test (D-5c2b).** 150 windows of 100 lines from the first 100,000 lines of BGL: the 50 with the longest prompts and 100 random ones drawn with a fixed seed. No label is read. More than 3 format errors in 150 triggers K2 (Section 10.2).
 - **Pilot (D-6367, sample from D-77c2).** Before the cascade is built, the verifier runs on 300 distinct test windows. The test `<UNK>` templates are taken by falling event count, each with at most its 3 earliest windows, until 300 windows are reached. The selection reads no label. The prompt is frozen and logged before the run, and labels are read only after every verdict is written.
-- **Go/no-go (K3, D-5d8a).** Let J be the share of false positives cleared minus the share of true positives lost, against routing-only (Section 3.5) on the same windows.
+- **Go/no-go (K3, D-5d8a, D-1aa8).** Let J be the share of false positives cleared minus the share of true positives lost, against routing-only (Section 3.5) on the same windows.
+  - Unclear, checked first: fewer than 20 of the pilot windows are anomalous, too few to judge. It is handled as "otherwise" below.
   - Go: the lower bound of the 95% CI of J is above 0, and F1 is higher than routing-only.
   - No-go: J ≤ 0, or F1 is not higher than routing-only. The negative-result path (Section 9.2) is followed.
-  - Otherwise: LLM-only runs on the full BGL test split and the same rule decides.
+  - Otherwise: LLM-only runs on the full BGL test split and the same rule decides. If the CI of J still contains 0 there, the result is no-go.
+
+  The CI of J is a circular block bootstrap over the windows in time order, with the evaluation settings of Section 4.2 (1,000 resamples, fixed seed, L = ⌈n^(1/3)⌉).
 
   Shares are used rather than counts because, on test windows with `<UNK>`, false positives outnumber true positives about 5 to 1 (4,101 and 796). A rule on counts would pass an LLM that always answers "normal"; such an LLM has J = 0.
 - **Prompt freeze (D-6367).** Because the pilot reads test windows, the prompt may change after it only for output format.
@@ -421,7 +426,7 @@ Why:
 
 **Model (D-0d09, D-1e64)**
 - Main model: **Qwen3.5-9B**, open weights under Apache 2.0, instruction-tuned, frozen, queried at temperature 0 through a hosted inference provider (assumption A4): `Qwen/Qwen3.5-9B` on DeepInfra, called directly and not through OpenRouter.
-- Thinking mode is turned off; the short `reason` field in the output plays its role. A response that still contains reasoning raises an error. Output is constrained with the provider's JSON mode, and `max_tokens` is 512.
+- Thinking mode is turned off with `reasoning.enabled = false` in the request (D-c479), to be confirmed in the smoke test; the short `reason` field in the output plays its role. A response that still contains reasoning raises an error. Output is constrained with the provider's JSON mode, and `max_tokens` is 512.
 - Fallback provider: Together with the same model, used if DeepInfra fails. The two serve different precisions (bfloat16 and FP8), so a change of provider means rerunning the whole experiment; results from two providers are never mixed.
 - Fallback model: **Llama 3.1 8B Instruct**, used only when Qwen itself fails K2: thinking cannot be turned off, or more than 3 of the 150 smoke-test windows end in a format error (Section 4.4). A provider failure does not trigger it.
 - Every LLM run logs the model, provider, precision and date. The API key is read only from an environment variable or a gitignored `.env` file and never appears in configs, logs, run directories, cache keys or cache records.
@@ -436,9 +441,10 @@ Why:
 
 **Prompt**
 - One neutral prompt serves gate 1, gate 2 and LLM-only (D-280c). The task is framed as deciding whether a log window shows a real problem. The prompt does not say that the window was flagged or that it holds a new template.
+- The prompt defines a real problem as a fault that needs an operator's attention, and says that one line showing one makes the window anomalous, which is the label rule of Section 3.2 (D-9f93).
 - The prompt states that words such as "error" or "exception" can appear during normal operation.
 - The output fields come in this order: `reason`, `evidence_lines`, `verdict`, so the LLM writes its reasoning before its verdict.
-- Output is JSON: `{"reason": …, "evidence_lines": […], "verdict": "normal" | "anomalous" | "uncertain"}`. The prompt allows "uncertain" when the window does not give enough evidence (D-6591).
+- Output is JSON: `{"reason": …, "evidence_lines": […], "verdict": "normal" | "anomalous" | "uncertain"}`. The prompt asks for at most 5 evidence lines and allows "uncertain" only when the lines suggest a problem without enough evidence to decide (D-6591).
 
 **Prompt development**
 - The prompt is written from domain knowledge and checked on the development slice (Section 5.1) for format only.
@@ -686,7 +692,7 @@ The v0.2 criteria K2–K5 are replaced by the ones below (D-6367).
 |---|---|---|---|
 | K1 | 2026-11-30 | DeepLog is still outside the reference ranges | Switch stage 1 to the LogADEmpirical implementation (R5), allow at most one extra week, document the gap. **Not triggered** (2026-11-30): reproduction check F1 0.910 versus 0.908 (D-0a1b) |
 | K2 | 2026-12-28 | In the smoke test, Qwen3.5-9B's thinking mode cannot be turned off, or more than 3 of the 150 windows end in a format error (D-5c2b). A provider failure is not K2: it means Together with the same model (D-1e64) | Switch to Llama 3.1 8B Instruct (D-0d09); if it also fails, run the pilot and LLM-only on samples only |
-| K3 | 2027-01-04 | No-go in the pilot: J ≤ 0, or F1 not higher than routing-only (Section 4.4, D-5d8a) | Stop building the method; follow the negative-result path in Section 9.2 and use the remaining time for analysis, the error study and writing. Go needs the lower 95% CI bound of J above 0 and a higher F1. In between, LLM-only runs on the full BGL test split and the same rule decides |
+| K3 | 2027-01-04 | No-go in the pilot: J ≤ 0, or F1 not higher than routing-only, with at least 20 anomalous pilot windows (Section 4.4, D-5d8a, D-1aa8) | Stop building the method; follow the negative-result path in Section 9.2 and use the remaining time for analysis, the error study and writing. Go needs the lower 95% CI bound of J above 0 and a higher F1. In between, or with fewer than 20 anomalous windows, LLM-only runs on the full BGL test split and the same rule decides; a CI of J that still contains 0 there is a no-go |
 | K4 | 2027-01-14 | The registry and cascade build is more than 3 days behind M4 | Drop the HDFS cascade run (Section 8.4, item 6) |
 | K5 | 2027-01-25 | Results freeze | No new runs; only analysis of logged outputs, writing, figures and the demo |
 
@@ -743,11 +749,10 @@ Four kinds of window are prepared, each picked by a fixed rule (a seeded random 
 
 ## 12. Open questions
 
-Ten questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591), and the format-error half of Q10 (more than 3 of 150 smoke-test windows, D-5c2b). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird).
+Nine questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591), and the format-error half of Q10 (more than 3 of 150 smoke-test windows, D-5c2b). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird). Dropped on 2026-12-23: Q2 (milestone owners, D-1de1).
 
 | # | Question | Why it matters | Decide by |
 |---|---|---|---|
-| Q2 | Who owns which milestone in the two-person team? | Lets milestones run in parallel | 2026-11-30 (M1) |
 | Q3 | Is the 70 / 10 / 20 chronological split final? | Validation size affects thresholds; train size affects DeepLog | Before plan Stage 5 |
 | Q4 | Are the default detector threshold (99th percentile of validation scores) and the ρ grid final? | They fix the operating points of every result | After validation score distributions are seen in M1 |
 | Q5 | What values do Δp, Δr, ρ\*, k and Δ₄ take? | They turn H1, H2 and H4 into testable claims | After LLM-only and detector-only on BGL, before any cascade run (M4, D-3500) |

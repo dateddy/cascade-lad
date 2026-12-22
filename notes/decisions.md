@@ -411,3 +411,19 @@ Why: User 2026-12-22, before any LLM verdict.
 ## D-5d8a · 2026-12-22 · evaluation · docs/stage-8-decisions
 K3, replaces the go/no-go rule of D-6367. J = share of FPs cleared - share of TPs lost, against routing-only on the same windows. Go: lower 95% CI bound of J > 0 AND F1 above routing-only. No-go: J <= 0 OR F1 not above routing-only. Otherwise: run LLM-only on the full BGL test split and decide by the same rule.
 Why: User 2026-12-22, before any LLM verdict: on windows with <UNK>, FPs are about 5x TPs (4,101 and 796), so the old rule passes even an LLM that always answers normal.
+
+## D-1aa8 · 2026-12-23 · evaluation · fix/stage-8-sync
+Adds to D-5d8a. The K3 CI of J is a circular block bootstrap over the pilot windows in time order, with the evaluation config (configs/evaluation/default.yaml). Fewer than 20 anomalous pilot windows: the result counts as unclear, checked before go/no-go, so LLM-only runs on the full BGL test split. If the CI of J still contains 0 after that run: no-go.
+Why: User 2026-12-23, before any LLM verdict.
+
+## D-c479 · 2026-12-23 · llm · fix/stage-8-sync
+Adds to D-1e64. Thinking is turned off with reasoning.enabled=false in the request body, on DeepInfra and Together alike (replaces chat_template_kwargs.enable_thinking). The Together config reads its key from TOGETHER_API_KEY, the others from LLM_API_KEY.
+Why: User 2026-12-23: this form is in both providers' docs, though DeepInfra does not name Qwen3.5-9B, so S8-4 confirms it; separate variables keep a DeepInfra key from being sent to Together.
+
+## D-1de1 · 2026-12-23 · docs · fix/stage-8-sync
+Q2 (who owns which milestone in the two-person team) is dropped from the open questions in spec section 12.
+Why: User 2026-12-23 asked for its removal.
+
+## D-9f93 · 2026-12-23 · llm · fix/stage-8-sync
+Prompt v2 (still frozen: false) defines a real problem as a fault that needs an operator's attention (crash, hardware fault, failed or aborted operation, loss of data or connectivity) and says that one line showing one is enough to make the window anomalous. Both were written before any LLM verdict existed and do not use test labels.
+Why: User 2026-12-23: the definition is general knowledge; the one-line rule is the window label rule of spec 3.2 (a sequence is anomalous if it holds at least one anomalous line).
