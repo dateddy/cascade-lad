@@ -383,3 +383,31 @@ Why: User 2026-12-22: freeze v1 now so runs can start; the wording is revised la
 ## D-ca40 · 2026-12-22 · llm · feat/stage-8-s8-1-client
 The LLM cache key is sha256 of messages, model, request params (incl. extra_body) and llm.provider; it never holds the API key or base_url. The provider is also stored in each cache record.
 Why: User 2026-12-22: a later switch to another provider or a local server must not reuse cached answers of the hosted one (precision and serving can change outputs).
+
+## D-1e64 · 2026-12-22 · llm · docs/stage-8-decisions
+Adds to D-0d09. Verifier runs Qwen/Qwen3.5-9B on DeepInfra, called directly, not through OpenRouter. If the provider fails: Together, same model; the whole experiment is rerun, results are never mixed. Llama 3.1 8B is used only when Qwen itself fails K2, not for a provider failure. Temperature 0, thinking off, JSON mode, max_tokens 512; a response that still holds reasoning raises an error.
+Why: User 2026-12-22, before any LLM verdict: the two providers serve different precisions (bfloat16 and FP8).
+
+## D-f18d · 2026-12-22 · llm · docs/stage-8-decisions
+Replaces only the unparsable-output rule of D-6591; the rest of it stays. Network/HTTP error: retried, not a verdict, never cached. Bad format after 1 reminder: the window is flagged, format_error = true, and the template's uncertain counter does NOT rise. LLM answers "uncertain": the window is flagged and the uncertain counter rises.
+Why: User 2026-12-22, before any LLM verdict: three kinds of failure, three treatments; only the LLM's own "uncertain" is evidence about a template.
+
+## D-21ca · 2026-12-22 · llm · docs/stage-8-decisions
+Adds to D-ca40. The LLM cache key covers provider, model, prompt and params. Each record stores the raw response, tokens, latency and time. No secret in the key or the record.
+Why: User 2026-12-22, before any LLM verdict.
+
+## D-280c · 2026-12-22 · llm · docs/stage-8-decisions
+One neutral prompt for gate 1, gate 2 and LLM-only; it never says that the window was flagged or holds a new template. Output order: reason, evidence_lines, verdict. Replaces the framing in spec 6.3 that prompt v1 uses; v1 stays unedited, so the neutral wording is a new version (D-dd1a). Reported cost still counts the calls the cascade would need, not the cache hits.
+Why: User 2026-12-22, before any LLM verdict: LLM-only runs once and the cascade is replayed from the cache.
+
+## D-5c2b · 2026-12-22 · llm · docs/stage-8-decisions
+Smoke test (S8-4): 150 windows of 100 lines from the first 100,000 BGL lines: the 50 with the longest prompts and 100 random ones with a fixed seed. No label is read. More than 3/150 format errors triggers K2. Replaces the 5-window smoke test of spec 6.3 and plan S8-4.
+Why: User 2026-12-22, before any LLM verdict.
+
+## D-77c2 · 2026-12-22 · evaluation · docs/stage-8-decisions
+Replaces only the pilot sample of D-6367 (50 templates, up to K windows each); its schedule and prompt freeze stay. Pilot: 300 distinct test windows. Take <UNK> templates by falling event count, at most the 3 earliest windows of each, and stop at 300. The selection reads no label.
+Why: User 2026-12-22, before any LLM verdict.
+
+## D-5d8a · 2026-12-22 · evaluation · docs/stage-8-decisions
+K3, replaces the go/no-go rule of D-6367. J = share of FPs cleared - share of TPs lost, against routing-only on the same windows. Go: lower 95% CI bound of J > 0 AND F1 above routing-only. No-go: J <= 0 OR F1 not above routing-only. Otherwise: run LLM-only on the full BGL test split and decide by the same rule.
+Why: User 2026-12-22, before any LLM verdict: on windows with <UNK>, FPs are about 5x TPs (4,101 and 796), so the old rule passes even an LLM that always answers normal.
