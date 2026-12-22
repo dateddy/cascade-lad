@@ -357,3 +357,7 @@ Why: User 2026-12-22: test feasibility first; the pilot reads test windows, so p
 ## D-8206 · 2026-12-22 · evaluation · docs/two-gate-cascade
 Gate-1 diagnostics before the cascade: DeepLog window_score=count_outside_topg (declared in spec 6.1) as an added row, and P/R/F1 of detector-only over val flag-rate targets 1, 2, 3, 5, 10% on BGL, showing the jump from 0% to >= 51.6% flagged. Diagnostic rows only; covers the BGL part of the deferred flag_rate rows (D-926e).
 Why: User 2026-12-22 accepted diagnostics A4 and A5.
+
+## D-dd1a · 2026-12-22 · llm · feat/stage-8-s8-2-prompt
+Prompt v1 (configs/llm/prompt/v1.yaml) is frozen as drafted from spec 6.3 (frozen: true). v1 is never edited; a wording change goes into a new version file (v2, ...) and is logged. After the pilot only output-format changes are allowed (D-6367).
+Why: User 2026-12-22: freeze v1 now so runs can start; the wording is revised later as a new version.

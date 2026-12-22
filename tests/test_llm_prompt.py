@@ -115,9 +115,9 @@ def test_s8_2_messages_hold_window_once():
     assert "{window}" not in messages[1]["content"]
 
 
-def test_s8_2_prompt_config_draft():
-    """S8-2: prompt v1 is a draft with one {window} and all three verdict labels."""
-    assert PROMPT["frozen"] is False
+def test_s8_2_prompt_config_frozen():
+    """S8-2, D-6367: prompt v1 is frozen, with one {window} and all three verdict labels."""
+    assert PROMPT["frozen"] is True
     assert PROMPT["user"].count("{window}") == 1
     for label in ("normal", "anomalous", "uncertain", "evidence_lines"):
         assert label in PROMPT["user"]

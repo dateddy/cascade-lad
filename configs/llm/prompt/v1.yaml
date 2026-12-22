@@ -1,8 +1,9 @@
 # @package llm.prompt
-# DRAFT of prompt v1, written from spec 6.3 without the crafting-prompts skill.
-# The user reviews the wording; S8-6 requires v1 to be committed and frozen before the pilot.
+# Prompt v1, written from spec 6.3 without the crafting-prompts skill. Frozen 2026-12-22 by the
+# user: never edit this file; a wording change goes into a new version (v2.yaml, ...). After the
+# pilot only output-format changes are allowed (D-6367).
 version: v1
-frozen: false
+frozen: true
 line_format: "{i}: {content}"
 repeat_format: " [×{n}]"
 system: |
