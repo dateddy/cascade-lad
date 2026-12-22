@@ -83,3 +83,22 @@ training. The two `scores.parquet` files (13,616 rows, 12 columns) were compared
 | 0 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed0` | E-2186 | identical |
 | 1 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed1` | E-646c | identical |
 | 2 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed2` | E-a72f | identical |
+
+**D7-1 on the new checkpoints** (`count_outside_topg`, E-e66d, E-cfcc, E-daa5): the largest score is
+100 in all three runs, so no window counts more events than it holds (the old runs reached 101).
+The threshold lands on 100, the maximum, and the `>` rule flags no window: F1 = 0.
+
+**Old against new, `min_prob`.** Only AU-PR moves, by less than 0.0001.
+
+| Seed | AU-PR old | AU-PR new | R@10% (both) | R@20% (both) | F1 (both) | tau (both) | val flag rate (both) |
+|--:|--:|--:|--:|--:|--:|--:|--:|
+| 0 | 0.16235 | 0.16235 | 0.1918 | 0.3837 | 0 | 1.0 | 0 |
+| 1 | 0.16239 | 0.16243 | 0.1918 | 0.3837 | 0 | 1.0 | 0 |
+| 2 | 0.16237 | 0.16244 | 0.1918 | 0.3837 | 0 | 1.0 | 0 |
+
+Removing the end-of-session target does not change the BGL result. As before, the 4,897 test windows
+with `<UNK>` tie at exactly 1.0, no other window reaches 1.0, and tau is exactly 1.0 (1 - tau = 0).
+
+**D7-2 on the new runs** (`results/diagnostics/bgl_deeplog_flag_rate_sweep.md`): for val targets of 1
+to 5% tau is exactly 1.0; the decision is either no window (`>`) or all `<UNK>` windows (`>=`, 51.56%
+of test). Only the 10% target gives tau below 1 (1 - tau = 1.5e-05 on average over seeds).
