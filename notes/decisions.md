@@ -377,3 +377,6 @@ Why: The verify scope stage compares the whole branch with the current plan only
 ## D-bc4f · 2026-12-22 · scope · feat/stage-7-d7-diagnostics
 docs/plan.md, docs/spec.md: gate-1 checkpoint wording updated to match D-85ea (BGL uses the end_token=false checkpoints, HDFS the Stage 7 ones)
 Why: User 2026-12-22 asked for it after the retrain; both files were out of scope in the retrain plan.
+## D-dd1a · 2026-12-22 · llm · feat/stage-8-s8-2-prompt
+Prompt v1 (configs/llm/prompt/v1.yaml) is frozen as drafted from spec 6.3 (frozen: true). v1 is never edited; a wording change goes into a new version file (v2, ...) and is logged. After the pilot only output-format changes are allowed (D-6367).
+Why: User 2026-12-22: freeze v1 now so runs can start; the wording is revised later as a new version.
