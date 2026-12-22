@@ -18,7 +18,14 @@ def test_aggregate_config_composes():
     assert plain["std_ddof"] == plain["evaluation"]["std_ddof"] == 1
     assert {"seed", "run_name", "split.seed"} <= set(plain["ignore_config_keys"])
     assert "score_from" in plain["ignore_config_keys"]  # D7-1: source run differs per seed
-    assert [m["label"] for m in plain["methods"]] == ["pca", "deeplog", "deeplog_outside_topg"]
+    assert [m["label"] for m in plain["methods"]] == [
+        "pca",
+        "deeplog",
+        "deeplog_noend",
+        "deeplog_noend_outside_topg (diagnostic)",
+    ]
+    runs = {m["label"]: m["runs"] for m in plain["methods"]}
+    assert "2026-12-10_bgl_deeplog_chrono_seed*" in runs["deeplog"]  # D-3500: old row stays
     for method in plain["methods"]:
         assert method["runs"] and all("random" not in pattern for pattern in method["runs"])
     for path in plain["reported_files"]:
