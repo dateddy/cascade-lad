@@ -7,11 +7,12 @@ defaults:
   - override hydra/hydra_logging: none
 
 runs_dir: runs
-runs: ["2026-12-10_bgl_deeplog_chrono_seed*"]  # names or globs under runs_dir
+runs: ["2026-12-22_bgl_deeplog_noend_seed*"]  # names or globs under runs_dir (D-85ea)
 score_column: score_deeplog
 targets: [0.01, 0.02, 0.03, 0.05, 0.10]  # val flag-rate targets
 output: results/diagnostics/bgl_deeplog_flag_rate_sweep.md
 decimals: ${evaluation.decimals}
+tau_gap_decimals: 1  # 1 - tau is printed in scientific notation: tau rounds to 1.0000
 std_ddof: ${evaluation.std_ddof}
 
 hydra:

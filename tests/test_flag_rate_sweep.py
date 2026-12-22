@@ -9,6 +9,7 @@ from omegaconf import OmegaConf
 
 from cascadelad.analysis.flag_rate_sweep import (
     evaluate_decision,
+    format_sweep,
     run_sweep,
     sweep_run,
     val_decisions,
@@ -91,6 +92,7 @@ def test_d7_2_config_targets():
     assert plain["targets"] == [0.01, 0.02, 0.03, 0.05, 0.1]
     assert not plain["output"].startswith("results/tables")
     assert plain["decimals"] == 4
+    assert plain["tau_gap_decimals"] == 1
 
 
 def _fake_run(root: Path, name: str, seed: int, dataset: str = "bgl") -> None:
@@ -109,6 +111,7 @@ def _cfg(tmp_path: Path, runs: list[str]) -> dict:
         "output": str(tmp_path / "out" / "sweep.md"),
         "decimals": 4,
         "std_ddof": 1,
+        "tau_gap_decimals": 1,
     }
 
 
@@ -123,6 +126,28 @@ def test_d7_2_run_sweep_writes_diagnostic_table(tmp_path):
     rows = [ln for ln in summary if ln.startswith("|") and not ln.startswith("|---")][1:]
     assert len(rows) == len(TARGETS) * 2
     assert {r.split("|")[2].strip() for r in rows} == {">", ">="}
+
+
+def test_d7_2_one_minus_tau_scientific():
+    """D7-2: a tau that rounds to 1.0000 stays readable as 1 - tau, per run and as mean ± std."""
+
+    def row(tau):
+        y, s = np.array([1, 0]), np.array([1.0, 0.0])
+        d = {"target": 0.01, "rule": ">", "inclusive": False, "picked": True}
+        return {**d, "tau": tau, "val_flag_rate": 0.0, **evaluate_decision(y, s, tau, False)}
+
+    per_run = {"a": [row(1 - 2e-5)], "b": [row(1 - 4e-5)], "c": [row(1.0)]}
+    text = format_sweep(
+        per_run, dataset="bgl", score_column="s", decimals=4, ddof=1, tau_gap_decimals=1
+    )
+    tables = [[c.strip() for c in ln.split("|")] for ln in text.splitlines() if ln[:2] == "| "]
+    head, summary, run_head, *runs = tables
+    assert head[head.index("tau") + 1] == run_head[run_head.index("tau") + 1] == "1 - tau"
+    assert len(head) == len(summary) and all(len(r) == len(run_head) for r in runs)
+    i = run_head.index("1 - tau")
+    assert [r[i - 1] for r in runs] == ["1.0000"] * 3
+    assert [r[i] for r in runs] == ["2.0e-05", "4.0e-05", "0.0e+00"]
+    assert summary[head.index("1 - tau")] == "2.0e-05 ± 2.0e-05"
 
 
 def test_d7_2_no_matching_runs_raises(tmp_path):

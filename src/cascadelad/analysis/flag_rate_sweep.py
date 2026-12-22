@@ -14,15 +14,15 @@ import pandas as pd
 from omegaconf import OmegaConf
 
 from cascadelad.evaluation.metrics import classification_metrics
-from cascadelad.evaluation.report import _cell
+from cascadelad.evaluation.report import STD_SIGN, _cell
 from cascadelad.evaluation.thresholds import apply_threshold, choose_inclusive, flag_rate
 
 RULES = ((">", False), (">=", True))
 BANNER = "**DIAGNOSTIC (D7-2): not a main result; never copy into results/tables/.**"
 SCORES_FILE = "scores.parquet"
 CONFIG_FILE = "config.yaml"
-COLUMNS = ["val target", "rule", "tie rule picks", "tau", "val flag", "test flag"]
-COLUMNS += ["P", "R", "F1", "TP", "FP", "FN"]
+COLUMNS = ["val target", "rule", "tie rule picks", "tau", "1 - tau", "val flag"]
+COLUMNS += ["test flag", "P", "R", "F1", "TP", "FP", "FN"]
 
 
 def val_decisions(val_scores: np.ndarray, targets: Sequence[float]) -> list[dict]:
@@ -74,13 +74,23 @@ def sweep_run(frame: pd.DataFrame, score_column: str, targets: Sequence[float]) 
     ]
 
 
-def _row_cells(rows: list[dict], decimals: int, ddof: int) -> list[str]:
+def _gap_cell(taus: Sequence[float], decimals: int, ddof: int) -> str:
+    """1 - tau in scientific notation; mean ± std over runs, plain value for one run."""
+    gaps = 1.0 - np.asarray(taus, dtype=float)
+    if gaps.size == 1:
+        return f"{gaps[0]:.{decimals}e}"
+    return f"{gaps.mean():.{decimals}e} {STD_SIGN} {gaps.std(ddof=ddof):.{decimals}e}"
+
+
+def _row_cells(rows: list[dict], decimals: int, ddof: int, tau_gap_decimals: int) -> list[str]:
     def col(key: str) -> list[float]:
         return [float(r[key]) for r in rows]
 
     picks = sum(bool(r["picked"]) for r in rows)
     cells = [f"{picks}/{len(rows)} runs"]
-    for key in ("tau", "val_flag_rate", "test_flag_rate", "precision", "recall", "f1"):
+    cells.append(_cell(col("tau"), decimals, ddof, integer=False))
+    cells.append(_gap_cell(col("tau"), tau_gap_decimals, ddof))
+    for key in ("val_flag_rate", "test_flag_rate", "precision", "recall", "f1"):
         cells.append(_cell(col(key), decimals, ddof, integer=False))
     for key in ("tp", "fp", "fn"):
         cells.append(_cell(col(key), decimals, ddof, integer=True))
@@ -100,6 +110,7 @@ def format_sweep(
     score_column: str,
     decimals: int,
     ddof: int,
+    tau_gap_decimals: int,
 ) -> str:
     """Markdown: banner, header line, summary over runs, then one table per run."""
     names = list(per_run)
@@ -107,11 +118,13 @@ def format_sweep(
     summary = []
     for i, d in enumerate(first):
         rows = [per_run[n][i] for n in names]
-        summary.append([f"{d['target']:g}", d["rule"], *_row_cells(rows, decimals, ddof)])
+        summary.append(
+            [f"{d['target']:g}", d["rule"], *_row_cells(rows, decimals, ddof, tau_gap_decimals)]
+        )
     per_run_rows = []
     for n in names:
         for d in per_run[n]:
-            cells = _row_cells([d], decimals, ddof)
+            cells = _row_cells([d], decimals, ddof, tau_gap_decimals)
             cells[0] = "yes" if d["picked"] else "no"
             per_run_rows.append([n, f"{d['target']:g}", d["rule"], *cells])
     header = (
@@ -155,6 +168,7 @@ def run_sweep(cfg: Mapping) -> Path:
         score_column=cfg["score_column"],
         decimals=int(cfg["decimals"]),
         ddof=int(cfg["std_ddof"]),
+        tau_gap_decimals=int(cfg["tau_gap_decimals"]),
     )
     out = Path(cfg["output"])
     out.parent.mkdir(parents=True, exist_ok=True)
