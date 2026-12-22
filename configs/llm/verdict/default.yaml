@@ -1,0 +1,10 @@
+# @package llm.verdict
+labels: [normal, anomalous, uncertain]
+# D-6591: an unparsable answer becomes uncertain, so the window stays flagged.
+on_format_error: uncertain
+# D-6591: exactly one retry with the format reminder.
+retries: 1
+format_reminder: >-
+  Your previous answer was not valid JSON in the required format. Answer again
+  with only the JSON object {"reason": "...", "evidence_lines": [...],
+  "verdict": "normal" | "anomalous" | "uncertain"}.
