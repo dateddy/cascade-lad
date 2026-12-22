@@ -302,7 +302,7 @@ If either condition fails, the result is reported as a negative finding with an 
 
 - Every table states the dataset, split, seeds and threshold method; LLM tables also state the model, inference provider, precision and run dates.
 - Percentages are always shown next to counts.
-- Existing rows are never replaced: the Stage 7 rows (DeepLog `min_prob`, BGL F1 0) stay, and every new score, routing or policy variant is an added row (D-3500).
+- Existing rows are never replaced: the Stage 7 rows (DeepLog `min_prob`, BGL F1 0) stay, and every new score, routing or policy variant is an added row (D-3500). One exception: the diagnostic `count_outside_topg` row on BGL was replaced by the one from the retrained checkpoints (D-85ea).
 
 **Results layout.** Each item is one table or figure in `results/`, per dataset unless noted:
 
@@ -374,7 +374,7 @@ The method is a two-gate cascade (D-e443). A template registry routes every wind
 ### 6.1 Gate 1: lightweight detector
 
 - **Role:** DeepLog detects sequence anomalies over known templates: events out of order, missing events, sessions that stop early. These are anomalies that no view of single templates can see. New templates are not its job in v0.3; they are routed to gate 2.
-- **Model:** DeepLog [Du et al., 2017]: a 2-layer LSTM with 64 units that predicts the next template id from the previous h = 10. Defaults follow the original paper (g = 9). The trained Stage 7 checkpoints are reused; v0.3 does not retrain DeepLog.
+- **Model:** DeepLog [Du et al., 2017]: a 2-layer LSTM with 64 units that predicts the next template id from the previous h = 10. Defaults follow the original paper (g = 9). On HDFS the trained Stage 7 checkpoints are reused. On BGL DeepLog was retrained once with the end-of-session target off (3 seeds, D-85ea), because the Stage 7 BGL runs had it on, against D-a402; gate 1 uses the new checkpoints.
 - **Sequence score:** the score of a sequence is 1 − min p(eᵢ | previous h events) over its positions, so one very unlikely event is enough to raise it (`window_score=min_prob`). The count of events outside the top-g predictions (`count_outside_topg`) is kept as an alternative and is run as a diagnostic row (D-8206). A template unseen in training (`<UNK>`) has probability 0 and always counts as outside the top-g.
 - **ALLOWED events:** events of templates the registry has ALLOWED are deleted from the sequence before scoring; no vocabulary id is added and the model is not retrained (D-c442). A window left empty scores 0; a shorter one is padded with `<PAD>` as usual.
 - **End of session:** for session-grouped data (HDFS) the model also predicts an end-of-session class after the last event, so a session that stops early gets a low p(end) (D-a402). It is off for fixed windows, whose end is arbitrary.
@@ -618,7 +618,7 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 - Assumption A2 uses labels once to filter training data. The A2′ ablation measures how much results depend on it.
 - The prompt is checked on a labeled development slice. Changes are limited to format and clear failures, and every version is logged (Section 6.3).
 - The pilot (Section 4.4) reads test windows of the 50 most frequent new templates. Prompt v1 is frozen before it, labels are read only after every verdict is written, and after it the prompt changes only for output format; any other change is reported (D-6367).
-- The gate-1 threshold and score variants were revised after the Stage 7 test results were seen. The revision rests on a mechanism visible without labels (the `<UNK>` share of val and test windows and the tie at score 1.0), every change is recorded before its run, and the Stage 7 rows stay in the tables unchanged (D-3500).
+- The gate-1 threshold and score variants were revised, and DeepLog on BGL was retrained without the end-of-session target (D-85ea), after the Stage 7 test results were seen. The retraining applies a rule set before those runs (D-a402) and leaves F1 at 0. The threshold and score revision rests on a mechanism visible without labels (the `<UNK>` share of val and test windows and the tie at score 1.0), every change is recorded before its run, and the Stage 7 rows stay in the tables unchanged (D-3500).
 - Deleting ALLOWED events hides an allowed template that suddenly floods the log; rate anomalies of allowed templates are not detected in v0.3.
 - An anomalous verdict on a window with several new templates must be attributed to some of them; the proposed rule (Section 3.5, step 7) relies on the cited evidence lines, which may be wrong.
 - Implementation errors are guarded by the tests in each stage of `plan.md` and by reproducing published baseline numbers.

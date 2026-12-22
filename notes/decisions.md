@@ -373,3 +373,7 @@ Why: The verify scope stage compares the whole branch with the current plan only
 ## D-e334 · 2026-12-22 · scope · feat/stage-7-d7-diagnostics
 D7-1 and D7-2 outputs from the earlier plans of this branch (9a064d8 to a5b99ea), updated again by the retrain plan: configs/aggregate.yaml, tests/test_aggregate_config.py, results/tables/bgl.md, experiments/runs.jsonl, configs/flag_rate_sweep.yaml, scripts/flag_rate_sweep.py, src/cascadelad/analysis/flag_rate_sweep.py, tests/test_flag_rate_sweep.py, results/diagnostics/bgl_deeplog_flag_rate_sweep.md
 Why: The verify scope stage compares the whole branch with the current plan only; these commits belong to the two earlier plans.
+
+## D-bc4f · 2026-12-22 · scope · feat/stage-7-d7-diagnostics
+docs/plan.md, docs/spec.md: gate-1 checkpoint wording updated to match D-85ea (BGL uses the end_token=false checkpoints, HDFS the Stage 7 ones)
+Why: User 2026-12-22 asked for it after the retrain; both files were out of scope in the retrain plan.
