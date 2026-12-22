@@ -1,6 +1,8 @@
-# Research Spec v0.3: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
+# Research Spec v0.3.1: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
 *Last updated: 2026-12-22. Sections 1–12 written; section 0 to be written last.*
+
+*v0.3.1 (2026-12-22, before any LLM verdict): provider and fallback provider (D-1e64), three kinds of LLM failure (D-f18d), cache contents (D-21ca), one neutral prompt (D-280c), smoke test on 150 windows (D-5c2b), pilot on 300 windows (D-77c2), new K3 rule (D-5d8a). Changed sections: 3.5, 4.4, 4.6, 6.3, 9.1, 9.3, 10.1, 10.2, 12.*
 
 *v0.3 (2026-12-22): two-gate cascade with a template registry (D-e443, D-f17c, D-8083), "uncertain" verdict (D-6591), hosted open-weight LLM (D-0d09), scope and schedule cut to the end of January 2027 (D-086d, D-6367). Changed sections: 1.4, 2, 3, 4, 6, 8, 9, 10, 11, 12. v0.2: 2026-11-10.*
 
@@ -144,17 +146,19 @@ Version 0.3 uses two gates (D-e443). Let V be the set of templates in the traini
 3. **Gate 1: detector.** A lightweight model f, trained on D_tr, scores the event sequence of S with every ALLOWED event deleted: s(S) = f(S without ALLOWED events) (D-c442). A window left empty gets s(S) = 0 and is not flagged.
 4. **Gate-1 flagging (D-700e).** For a target flag rate ρ, the threshold τ_ρ is the (1 − ρ) quantile of s over the D_val windows that contain no `<UNK>`, so val is routed the same way as test. A sequence is flagged if s(S) > τ_ρ, or s(S) ≥ τ_ρ when that comparison gives the D_val flag rate nearer ρ (an equal distance keeps the strict one); this tie rule is the same for every method and threshold policy (D-f7a6). POT is used only when its fit is valid (at least `min_excesses` excesses and non-zero variance); otherwise the run falls back to `val_percentile` and records that. The threshold and the comparison use scores only, never labels; the flag rate actually reached on D_val and on D_te, and the share of test windows routed to gate 2, are reported.
 5. **Filter and cache.** Let n(S) be S with parameter values replaced by type tokens. A gate-1 flagged sequence whose n(S) equals a normalized training sequence is labeled normal without calling the LLM. Verdicts are cached: for gate 1 under the key n(S); for gate 2 under (e, n(S)) while e is NEW or PENDING (D-f17c).
-6. **Verifier.** A frozen LLM g reads the content of S, zero-shot (retrieval is dropped in v0.3), and returns (v, r, Ev) with verdict v ∈ {normal, anomalous, uncertain} (D-6591). An output that does not parse after one retry counts as uncertain.
+6. **Verifier.** A frozen LLM g reads the content of S, zero-shot (retrieval is dropped in v0.3), and returns (v, r, Ev) with verdict v ∈ {normal, anomalous, uncertain} (D-6591). A network or HTTP error is retried and is not a verdict. An output that still has the wrong format after one reminder gives no verdict: S is flagged with `format_error = true` (D-f18d).
 7. **Registry update (gate 2 only, D-f17c).** After a verdict on S, for each e ∈ N(S) that is NEW or PENDING:
    - normal: the normal counter of e rises by one, unless this n(S) was already counted for e; e becomes PENDING, and ALLOWED once the counter reaches K;
    - anomalous: e becomes FLAGGED;
    - uncertain: the uncertain counter rises by one; e becomes ESCALATED once it reaches U.
 
+   - format error: no counter of e changes and its state stays as it was (D-f18d).
+
    K = 3 and U = 3. An uncertain verdict counts toward neither K nor FLAGGED. A verdict changes the routing of later windows only (D-12a4). When an anomalous verdict covers several NEW or PENDING templates, only those with a line in Ev(S) become FLAGGED, and the others are not updated; this attribution rule is a proposed default, still open (Q15).
 8. **Decision.**
    - Routed flagged (step 2): ŷ(S) = 1.
    - Gate 1, not flagged: ŷ(S) = 0.
-   - Gate 1 flagged, or gate 2: ŷ(S) = 0 if v = normal, otherwise ŷ(S) = 1. An uncertain window is therefore flagged.
+   - Gate 1 flagged, or gate 2: ŷ(S) = 0 if v = normal, otherwise ŷ(S) = 1. An uncertain window, and one with a format error, is therefore flagged.
 
 **Causality (D-12a4).** The registry is replayed over the test stream in time order: no verdict is used for a window that starts before the verdict's window. LLM calls may run in parallel across templates, as long as each template's windows are verified in time order. ALLOWED templates are not re-checked.
 
@@ -263,8 +267,16 @@ Rules for reported numbers:
 - **Seeds.** Trained detectors run with 3 seeds; tables show mean ± std. The LLM runs once per configuration, at temperature 0, on top of each detector seed.
 - **LLM determinism.** The LLM runs once at temperature 0. A 500-sequence subset is run a second time and the label agreement between the two runs is reported.
 - **HDFS.** LLM-only on HDFS is dropped in v0.3. The cascade's LLM verifies a stratified sample of gate-1 flagged test sessions; the sample size is fixed from the BGL cost figures and logged (D-086d).
-- **Pilot and go/no-go (D-6367).** Before the cascade is built, the verifier runs on the 50 most frequent test `<UNK>` templates, on up to K of each template's earliest windows in time order. Prompt v1 is frozen and logged before the run, and labels are read only after every verdict is written. The method goes ahead if the LLM clears more stage-1 false positives than the true positives it loses on those windows; otherwise the negative-result path (Section 9.2) is followed. Because the pilot reads test windows, the prompt may change after it only for output format.
-- **Causal replay.** The registry is replayed in time order from an empty state at the start of the test split (Section 3.5, D-12a4).
+- **Smoke test (D-5c2b).** 150 windows of 100 lines from the first 100,000 lines of BGL: the 50 with the longest prompts and 100 random ones drawn with a fixed seed. No label is read. More than 3 format errors in 150 triggers K2 (Section 10.2).
+- **Pilot (D-6367, sample from D-77c2).** Before the cascade is built, the verifier runs on 300 distinct test windows. The test `<UNK>` templates are taken by falling event count, each with at most its 3 earliest windows, until 300 windows are reached. The selection reads no label. The prompt is frozen and logged before the run, and labels are read only after every verdict is written.
+- **Go/no-go (K3, D-5d8a).** Let J be the share of false positives cleared minus the share of true positives lost, against routing-only (Section 3.5) on the same windows.
+  - Go: the lower bound of the 95% CI of J is above 0, and F1 is higher than routing-only.
+  - No-go: J ≤ 0, or F1 is not higher than routing-only. The negative-result path (Section 9.2) is followed.
+  - Otherwise: LLM-only runs on the full BGL test split and the same rule decides.
+
+  Shares are used rather than counts because, on test windows with `<UNK>`, false positives outnumber true positives about 5 to 1 (4,101 and 796). A rule on counts would pass an LLM that always answers "normal"; such an LLM has J = 0.
+- **Prompt freeze (D-6367).** Because the pilot reads test windows, the prompt may change after it only for output format.
+- **Causal replay.** The registry is replayed in time order from an empty state at the start of the test split (Section 3.5, D-12a4). Gate 1, gate 2 and LLM-only share one prompt, so LLM-only runs once and the cascade is replayed from its cached responses. The reported cost still counts the calls the cascade would need (D-280c).
 - **Data contamination.** For 200 lines per dataset, the LLM is given the first half of a line and asked to complete it; the exact-match rate is reported. A high rate is discussed as a threat to validity.
 - **Comparing two systems.** A difference in F1 counts as real if the 95% paired bootstrap interval of the difference, computed on the same test sequences, excludes 0. The paired bootstrap follows Koehn (2004); here both systems are resampled with the same circular blocks (Section 4.2).
 
@@ -296,7 +308,7 @@ If either condition fails, the result is reported as a negative finding with an 
 
 **Hypothesis thresholds (fixed after the baselines).** Δp, Δr, ρ\*, k and Δ₄ in H1, H2 and H4 are set once detector-only and LLM-only results exist on BGL. They are recorded in the decision log with the date, before any cascade run (D-3500). Δ₃ is dropped with RQ3.
 
-**Feasibility gate.** The pilot in Section 4.4 applies condition 2 of the minimum bar early, on the windows of the 50 most frequent new templates, on 2027-01-04 (D-6367).
+**Feasibility gate.** On 2027-01-04 the K3 rule in Section 4.4 is applied to the 300 pilot windows (D-77c2, D-5d8a). It is a separate check from the minimum bar, which is unchanged: K3 compares shares and also requires a higher F1 than routing-only, while condition 2 compares counts.
 
 ### 4.7 Reporting
 
@@ -407,11 +419,13 @@ Why:
 
 ### 6.3 Stage 2: LLM verifier
 
-**Model (D-0d09)**
-- Main model: **Qwen3.5-9B**, open weights under Apache 2.0, instruction-tuned, frozen, queried at temperature 0 through a hosted inference provider (assumption A4).
-- Thinking mode is turned off; the short `reason` field in the output plays its role. Output is constrained with the provider's JSON mode, and `max_tokens` is capped.
-- Fallback: **Llama 3.1 8B Instruct**, used if thinking cannot be turned off or format errors exceed 2% in the smoke test (5 BGL windows: prompt length, latency, format errors).
-- Every LLM run logs the model, provider, precision and date. The API key is read only from an environment variable or a gitignored `.env` file and never appears in configs, logs, run directories or cache keys.
+**Model (D-0d09, D-1e64)**
+- Main model: **Qwen3.5-9B**, open weights under Apache 2.0, instruction-tuned, frozen, queried at temperature 0 through a hosted inference provider (assumption A4): `Qwen/Qwen3.5-9B` on DeepInfra, called directly and not through OpenRouter.
+- Thinking mode is turned off; the short `reason` field in the output plays its role. A response that still contains reasoning raises an error. Output is constrained with the provider's JSON mode, and `max_tokens` is 512.
+- Fallback provider: Together with the same model, used if DeepInfra fails. The two serve different precisions (bfloat16 and FP8), so a change of provider means rerunning the whole experiment; results from two providers are never mixed.
+- Fallback model: **Llama 3.1 8B Instruct**, used only when Qwen itself fails K2: thinking cannot be turned off, or more than 3 of the 150 smoke-test windows end in a format error (Section 4.4). A provider failure does not trigger it.
+- Every LLM run logs the model, provider, precision and date. The API key is read only from an environment variable or a gitignored `.env` file and never appears in configs, logs, run directories, cache keys or cache records.
+- Response cache (D-21ca): the key covers provider, model, prompt and parameters. Each record stores the raw response, token counts, latency and time.
 - The size ablation is dropped in v0.3 (D-086d).
 
 **Input**
@@ -421,19 +435,21 @@ Why:
 - Previous verdicts are never part of the prompt (Section 6.2).
 
 **Prompt**
-- The task is framed as reviewing a window that an automatic detector flagged or that contains a message type not seen before, and deciding whether it shows a real problem.
-- The prompt states that words such as "error" or "exception" can appear during normal operation, and that a message type can be new without being a failure.
-- The LLM writes its reasoning first and its verdict last.
+- One neutral prompt serves gate 1, gate 2 and LLM-only (D-280c). The task is framed as deciding whether a log window shows a real problem. The prompt does not say that the window was flagged or that it holds a new template.
+- The prompt states that words such as "error" or "exception" can appear during normal operation.
+- The output fields come in this order: `reason`, `evidence_lines`, `verdict`, so the LLM writes its reasoning before its verdict.
 - Output is JSON: `{"reason": …, "evidence_lines": […], "verdict": "normal" | "anomalous" | "uncertain"}`. The prompt allows "uncertain" when the window does not give enough evidence (D-6591).
 
 **Prompt development**
 - The prompt is written from domain knowledge and checked on the development slice (Section 5.1) for format only.
-- Prompt v1 is frozen and logged before the pilot (Section 4.4). The pilot reads test windows, so after it the prompt may change only for output format; any other change needs a new decision and is reported (D-6367).
+- Prompt v1 tells the LLM that the window was flagged or holds a new message type, so it does not meet D-280c. It stays unedited (D-dd1a), and the neutral wording is a new version, frozen and logged before the pilot (Section 4.4). The pilot reads test windows, so after it the prompt may change only for output format; any other change needs a new decision and is reported (D-6367).
 - No accuracy-driven tuning on labeled data is allowed. Every prompt version is logged.
 
 **Failure handling**
-- An output that does not parse is retried once with a format reminder.
-- If it still fails, the verdict counts as uncertain, so the window stays flagged, and the output counts as a format error (D-6591).
+Three kinds of failure are kept apart (D-f18d):
+- Network or HTTP error: the call is retried. It is not a verdict and is not cached.
+- Wrong output format: the LLM is asked once more with a format reminder. If that also fails, the window stays flagged with `format_error = true`, and the template's uncertain counter does not rise.
+- The LLM answers "uncertain": the window stays flagged and the uncertain counter rises (Section 3.5, step 7).
 
 Why:
 - **Content rather than templates.** Templates drop parameter values, which carry information: on BGL, LogLLM reaches a precision of 0.943 with raw text versus 0.861 with masked parameters [Guan et al., 2025, Table IV], and the original HDFS study found its signal in variable values [Xu et al., 2009].
@@ -444,7 +460,8 @@ Why:
 - **An open-weight model rather than a closed commercial API.** Pinned public weights make results reproducible, and a deployment can serve them locally, which matters because real logs can contain sensitive data [De la Cruz Cabello et al., 2025]. The cost is that small open models may be weaker than the largest commercial ones.
 - **Hosted inference rather than a local GPU in v0.3 (D-0d09).** No local GPU is available, and the deadline is the end of January 2027. BGL and HDFS are public datasets, so sending them to a provider exposes nothing new; for private logs, a deployment would serve the same weights locally. The provider's serving stack (precision, batching) can still make outputs differ slightly across runs; the determinism check (Section 4.4) measures this.
 - **An "uncertain" verdict that keeps the alert.** The LLM never clears an alert it cannot decide, so recall is not lost to indecision; the uncertain rate is reported so that over-use is visible.
-- **Treating a format failure as uncertain.** It never loses recall because of an output error, and format errors are reported separately.
+- **Keeping the alert on a format failure, without counting it as uncertain.** No recall is lost to an output error. A malformed answer says nothing about the template, so it does not push the template towards ESCALATED. Format errors are reported separately.
+- **One neutral prompt.** The same window gives the same prompt in LLM-only and in the cascade, so LLM-only runs once and the cascade is replayed from the cache. The comparison then differs only in routing, not in wording.
 
 ### 6.4 Retrieval (RQ3, dropped in v0.3)
 
@@ -587,15 +604,15 @@ The largest risk is that the LLM does not remove enough false positives, because
 
 | ID | Risk | Early signal | Mitigation | Fallback |
 |---|---|---|---|---|
-| R1 | The LLM labels most flagged windows anomalous, removing few false positives | The LLM's share of "anomalous" verdicts in the pilot (Section 4.4) is close to 100% | Prompt framing that normal logs contain error words and that new message types are not failures by themselves | Report as a negative result with error analysis (9.2) |
-| R2 | The LLM removes true anomalies, so recall falls more than precision rises | True positives lost exceed false positives removed in the pilot (go/no-go, D-6367) | "Uncertain" verdict kept as an alert (D-6591); reasoning before the verdict | Report the trade-off curve; recommend the cascade only at the ρ values where the bar holds |
+| R1 | The LLM labels most flagged windows anomalous, removing few false positives | The LLM's share of "anomalous" verdicts in the pilot (Section 4.4) is close to 100% | The prompt is neutral (it does not say the window was flagged, D-280c) and states that normal logs contain error words | K3 no-go (J ≤ 0 or F1 not above routing-only, D-5d8a): report as a negative result with error analysis (9.2) |
+| R2 | The LLM removes true anomalies, so recall falls more than precision rises | In the pilot, the share of true positives lost is at least the share of false positives cleared (J ≤ 0; K3, D-5d8a) | "Uncertain" verdict kept as an alert (D-6591); reasoning before the verdict | Report the trade-off curve; recommend the cascade only at the ρ values where the bar holds |
 | R3 | Prompts are too long or the LLM is too slow | Prompt length and latency in the smoke test (Section 6.3) | Collapse repeated lines; registry and cache; parallel calls across templates; capped output | LLM-only on a sample only |
 | R4 | Not enough GPU memory or time | No local GPU (2026-12) | Hosted inference of open weights (D-0d09) | Fallback model Llama 3.1 8B; reductions in Section 8.4 |
 | R5 | DeepLog does not reproduce the reference numbers | The reproduction check (Section 4.4) fails | Compare with deep-loglizer and LogADEmpirical under the same split | Use the LogADEmpirical implementation as stage 1 and document the gap |
 | R6 | Novelty alone solves most of BGL | The unseen-sequence baseline reaches an F1 close to DeepLog or higher | Report results separately for windows with only known templates; give more weight to RQ4 | Reframe the contribution around cost and verified explanations. **Triggered** (Stage 7, 2026-12-10): unseen-sequence F1 0.241 against DeepLog 0.000 on BGL; v0.3 routes new templates to the LLM and makes RQ4 central (D-e443, D-086d) |
 | R7 | The LLM has seen the datasets in pre-training | High exact-match rate in the contamination check (Section 4.4) | Rename identifiers and perturb parameter values, then re-run a subset | Report as a threat to validity with the measured rate |
 | R8 | The LLM is not deterministic at temperature 0 | Label agreement below 95% on the repeated 500-sequence subset | Majority vote over 3 runs for disagreeing sequences | Report agreement and the F1 range across runs |
-| R9 | Many outputs fail to parse | Format-error rate above 2% | Constrained JSON decoding in the serving library | Detector's label is kept (Section 6.3); format errors reported |
+| R9 | Many outputs fail to parse | More than 3 format errors in the 150 smoke-test windows (K2, D-5c2b) | The provider's JSON mode; one retry with a format reminder | The window stays flagged with `format_error = true` and no uncertain count (D-f18d); format errors reported; Llama 3.1 8B if K2 triggers |
 | R10 | The schedule slips | A milestone in Section 10 missed by more than one week | Reductions in Section 8.4, in order | Kill criteria in Section 10 |
 | R11 | A template is allowed by mistake and its later failures are never seen | Templates wrongly allowed (Section 4.2, evaluation only) | K = 3 checks on different windows; uncertain never counts toward K | Report the count and the anomalies missed through them |
 | R12 | The LLM over-uses "uncertain", so the cascade falls back to detector-only | Uncertain share in the pilot | Prompt states when uncertain is allowed; U caps calls per template | Report the uncertain rate as the reason for a negative result |
@@ -617,7 +634,8 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 **Internal validity**
 - Assumption A2 uses labels once to filter training data. The A2′ ablation measures how much results depend on it.
 - The prompt is checked on a labeled development slice. Changes are limited to format and clear failures, and every version is logged (Section 6.3).
-- The pilot (Section 4.4) reads test windows of the 50 most frequent new templates. Prompt v1 is frozen before it, labels are read only after every verdict is written, and after it the prompt changes only for output format; any other change is reported (D-6367).
+- The pilot (Section 4.4) reads 300 test windows, chosen without labels by template event count and time (D-77c2). The prompt is frozen before it, labels are read only after every verdict is written, and after it the prompt changes only for output format; any other change is reported (D-6367). The sample favours frequent new templates and early windows, so its J and F1 need not hold for the whole test split.
+- The K3 rule, the pilot sample and the smoke-test limit were changed on 2026-12-22, before any LLM verdict existed (D-5c2b, D-77c2, D-5d8a). The reason for the K3 change uses the test label counts of windows with `<UNK>` (4,101 normal, 796 anomalous), known from Stage 7.
 - The gate-1 threshold and score variants were revised, and DeepLog on BGL was retrained without the end-of-session target (D-85ea), after the Stage 7 test results were seen. The retraining applies a rule set before those runs (D-a402) and leaves F1 at 0. The threshold and score revision rests on a mechanism visible without labels (the `<UNK>` share of val and test windows and the tie at score 1.0), every change is recorded before its run, and the Stage 7 rows stay in the tables unchanged (D-3500).
 - Deleting ALLOWED events hides an allowed template that suddenly floods the log; rate anomalies of allowed templates are not detected in v0.3.
 - An anomalous verdict on a window with several new templates must be attributed to some of them; the proposed rule (Section 3.5, step 7) relies on the cited evidence lines, which may be wrong.
@@ -651,7 +669,7 @@ Version 0.3 moves the deadline to the end of January 2027 (D-086d, D-6367). The 
 | M0. Data pipeline | Done (2026-11-10) | Plan stages 0–3 merged | Leakage tests pass; follow-up branch `fix/stage-1-3-protocol` merged before Stage 5 |
 | M1. Baselines | Done (2026-12-10; target was 2026-11-30) | Plan stages 4–7: trivial baselines, PCA and DeepLog on HDFS and BGL, 3 seeds | Baseline table in `results/tables/`; DeepLog passes the reproduction check (Section 4.4). Hypothesis thresholds moved to M4 (D-3500) |
 | M2. Verifier setup | 2026-12-28 | LLM smoke test (prompt length, latency, format errors) and the model decision; contamination check; v0.3 decisions recorded; gate-1 diagnostics (D-8206) | Smoke figures logged; model, provider and precision recorded in the decision log |
-| M3. Pilot | 2027-01-04 | Verifier on the 50 most frequent test `<UNK>` templates, prompt v1 frozen first (Section 4.4) | Go/no-go recorded in the decision log |
+| M3. Pilot | 2027-01-04 | Verifier on 300 test windows with `<UNK>` templates, prompt frozen first (Section 4.4, D-77c2) | Go/no-go recorded in the decision log |
 | M4. Cascade build and LLM-only | 2027-01-11 | Registry, two-gate routing and causal replay with tests; LLM-only on the BGL test set; determinism check | LLM-only results logged with cost figures; hypothesis thresholds recorded before any cascade run |
 | M5. Cascade runs (RQ1, RQ2) | 2027-01-18 | Cascade on BGL over the 3 DeepLog seeds; ρ sweep on gate 1; routing-only control; HDFS on a sample of gate-1 flagged sessions | RQ1 and RQ2 tables and F1-versus-cost curves; minimum bar checked |
 | M6. Analysis and demo (RQ4) | 2027-01-25 | Known-template versus new-template tables; registry statistics; uncertain sensitivity row; error analysis; demo (Section 11) | RQ4 table filled; demo runs end to end on BGL |
@@ -667,8 +685,8 @@ The v0.2 criteria K2–K5 are replaced by the ones below (D-6367).
 | ID | Date | Condition | Decision |
 |---|---|---|---|
 | K1 | 2026-11-30 | DeepLog is still outside the reference ranges | Switch stage 1 to the LogADEmpirical implementation (R5), allow at most one extra week, document the gap. **Not triggered** (2026-11-30): reproduction check F1 0.910 versus 0.908 (D-0a1b) |
-| K2 | 2026-12-28 | In the smoke test, Qwen3.5-9B's thinking mode cannot be turned off or more than 2% of outputs fail to parse | Switch to Llama 3.1 8B Instruct (D-0d09); if it also fails, run the pilot and LLM-only on samples only |
-| K3 | 2027-01-04 | In the pilot, the LLM clears no more stage-1 false positives than the true positives it loses | Stop building the method; follow the negative-result path in Section 9.2 and use the remaining time for analysis, the error study and writing |
+| K2 | 2026-12-28 | In the smoke test, Qwen3.5-9B's thinking mode cannot be turned off, or more than 3 of the 150 windows end in a format error (D-5c2b). A provider failure is not K2: it means Together with the same model (D-1e64) | Switch to Llama 3.1 8B Instruct (D-0d09); if it also fails, run the pilot and LLM-only on samples only |
+| K3 | 2027-01-04 | No-go in the pilot: J ≤ 0, or F1 not higher than routing-only (Section 4.4, D-5d8a) | Stop building the method; follow the negative-result path in Section 9.2 and use the remaining time for analysis, the error study and writing. Go needs the lower 95% CI bound of J above 0 and a higher F1. In between, LLM-only runs on the full BGL test split and the same rule decides |
 | K4 | 2027-01-14 | The registry and cascade build is more than 3 days behind M4 | Drop the HDFS cascade run (Section 8.4, item 6) |
 | K5 | 2027-01-25 | Results freeze | No new runs; only analysis of logged outputs, writing, figures and the demo |
 
@@ -725,7 +743,7 @@ Four kinds of window are prepared, each picked by a fixed rule (a seeded random 
 
 ## 12. Open questions
 
-Ten questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird).
+Ten questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591), and the format-error half of Q10 (more than 3 of 150 smoke-test windows, D-5c2b). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird).
 
 | # | Question | Why it matters | Decide by |
 |---|---|---|---|
@@ -734,7 +752,7 @@ Ten questions remain open. Each has a date or milestone by which it must be answ
 | Q4 | Are the default detector threshold (99th percentile of validation scores) and the ρ grid final? | They fix the operating points of every result | After validation score distributions are seen in M1 |
 | Q5 | What values do Δp, Δr, ρ\*, k and Δ₄ take? | They turn H1, H2 and H4 into testable claims | After LLM-only and detector-only on BGL, before any cascade run (M4, D-3500) |
 | Q8 | How large is the HDFS sample of gate-1 flagged sessions that the LLM verifies? | Sets the cost of RQ1 and RQ2 on HDFS | After LLM-only on BGL (M4) |
-| Q10 | Are the risk thresholds right: 95% agreement (R8), 2% format errors (R9, K2)? | They trigger fallbacks | 2026-12-28 (M2) |
+| Q10 | Is the 95% agreement threshold (R8) right? | It triggers a fallback | 2026-12-28 (M2) |
 | Q12 | Is LogPrompt run under our protocol, or only reported with its protocol noted? | Adds the strongest published zero-shot LLM baseline | 2027-01-11 (M4) |
 | Q13 | Does a systematic search find prior model cascades or LLM routing for log analysis or other tasks? | May change gap 1 in Section 7.4 from "not done" to "not done for log anomaly detection" | Before the thesis draft, 2027-01-25 |
 | Q14 | Which framework runs the demo (Streamlit or another)? | Affects the demo build in M6 | 2027-01-18 |
