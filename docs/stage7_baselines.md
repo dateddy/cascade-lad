@@ -61,3 +61,25 @@ Checked on `scores.parquet` of DeepLog seed 0 (read only, nothing changed):
   and R@20% = 0.3837 in all three seeds, with different training lengths (8, 15, 13 epochs).
 - Test `<UNK>` is log drift (D-6cb8). The `unseen_sequence` baseline (F1 0.2408) beats both
   detectors on BGL for this reason. No thresholds or scores were changed (invariant 5).
+
+## BGL DeepLog retrained with end_token=false (2026-12-22, D-85ea)
+
+The 2026-12-10 BGL runs trained with an end-of-session target, which D-a402 rules out for fixed
+windows. Three new runs use `model.end_token: false`; threshold, seeds and all other parameters are
+the same. The old runs stay in the table as `deeplog`, the new ones are `deeplog_noend`.
+
+| Run | E-id | Epochs | Best epoch | Train time | ms/win |
+|---|---|--:|--:|--:|--:|
+| bgl deeplog noend seed0 | E-6662 | 12 | 7 | 45 min 28 s | 2.377 |
+| bgl deeplog noend seed1 | E-bcb3 | 9 | 4 | 34 min 19 s | 2.425 |
+| bgl deeplog noend seed2 | E-7aea | 8 | 3 | 31 min 2 s | 2.405 |
+
+**D7-0 on real runs.** Each new `best.pt` was loaded through `score_from` and scored without
+training. The two `scores.parquet` files (13,616 rows, 12 columns) were compared with
+`pd.testing.assert_frame_equal(check_exact=True)`.
+
+| Seed | Score-only run | E-id | Result |
+|--:|---|---|---|
+| 0 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed0` | E-2186 | identical |
+| 1 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed1` | E-646c | identical |
+| 2 | `2026-12-22_bgl_deeplog_noend_scoreonly_seed2` | E-a72f | identical |
