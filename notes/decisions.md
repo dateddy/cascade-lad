@@ -451,3 +451,7 @@ Why: User 2026-12-23: the smoke test covers prompts up to 4,607 tokens only.
 ## D-85a9 · 2026-12-23 · scope · feat/stage-8-smoke
 configs/experiment/verify_bgl_long.yaml: new, outside the S8-4 plan; it holds the settings of the long-prompt check.
 Why: User 2026-12-23 asked for the check after S8-4; parameters belong in configs.
+
+## D-90ff · 2026-12-23 · llm · feat/stage-8-smoke
+Result of the check in D-f84a, run E-306e, 2026-12-23, same model, provider and prompt as D-675c: 0/8 format errors, 0 reasoning tokens, all finish_reason stop. Tokens in 21649 to 28926, out at most 88; latency median 4106 ms, max 5501 ms; paid 0.0173 USD. The provider counted 15 tokens more than the local tokenizer on every window compared, so the prompts were not cut. Closes the gap 'prompts over 4607 tokens are untested' of D-675c.
+Why: User 2026-12-23 asked for this check before the v2 freeze and the pilot. Correctness is unknown: no label was read.
