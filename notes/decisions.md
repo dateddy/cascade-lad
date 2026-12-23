@@ -435,3 +435,11 @@ Why: User 2026-12-23, before any LLM verdict: the risk of OpenRouter is a silent
 ## D-afe2 · 2026-12-23 · llm · feat/stage-8-smoke
 Adds to D-f18d. An answer with null or blank content is a format error of that window, not a failed call: it uses the same single reminder; if the second answer is unusable too, verdict null, format_error = true, and the run goes on. A blank answer is not cached. Any other client error (network, HTTP, missing key, reasoning, malformed response, wrong upstream) stops the whole run, which continues from the cache when started again.
 Why: User 2026-12-23, before any LLM verdict: a blank answer is the model's output for one window; the other errors affect every window.
+
+## D-7233 · 2026-12-23 · scope · feat/stage-8-smoke
+experiments/runs.jsonl: committed on feat/stage-8-smoke with the S8-4 probe and smoke runs (E-320e, E-4e10, E-a4ed). The probe rows were committed before the smoke so that it started on a clean tree.
+Why: User 2026-12-23: the S8-4 request says to run through ex on a clean tree and to commit runs.jsonl.
+
+## D-675c · 2026-12-23 · llm · feat/stage-8-smoke
+S8-4 passed, no K2; adds to D-c479, D-b744. 2026-12-23, qwen/qwen3.5-9b, OpenRouter pinned to DeepInfra, bf16 (request filter; not stated in the response), prompt v2. reasoning.enabled=false works: 0 reasoning tokens. Smoke E-a4ed: 0/150 format errors. Median/p95/max: tokens in 1413/4413/4607, out 66/99.5/118; latency 2068/3391/4577 ms. Verdicts: 65 normal, 85 anomalous, 0 uncertain. Paid 0.0234 USD, at 0.08/0.12 USD per 1M in/out. Prompts over 4607 tokens are untested.
+Why: Rule of D-5c2b: at most 3/150 format errors passes. Verdict shares are recorded, not used to change the prompt.
