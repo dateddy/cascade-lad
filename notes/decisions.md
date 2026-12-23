@@ -476,3 +476,7 @@ Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess
 R7 trigger (spec section 8): exact-match rate of at least 5%, judged per dataset, on the sampled lines whose second half holds a number that is not in the first half (a word with a digit in it, punctuation aside). The rate over all lines is reported next to it. Prompt c1 (configs/contamination/default.yaml) is final.
 Why: User 2026-12-23, before any call: in 7 of the 140 BGL lines of the old rule every number can be copied from the first half (interrupt counters of 0); those alone are 5% and could trigger R7 without any memory of the data.
 Supersedes: D-fcde
+
+## D-1054 · 2026-12-23 · llm · feat/stage-8-contamination
+S8-5 result under D-8b3f: R7 not triggered. 2026-12-23, qwen/qwen3.5-9b, OpenRouter pinned to DeepInfra, prompt c1. Lines with a new number: BGL 0/133 match (E-d1f5), HDFS 0/200 (E-279d); all lines: 1/200, 0/200. Weak evidence: 76 BGL and 31 HDFS answers cut in a loop, 57 and 61 only repeat the first half; real attempts on new-number lines: 37/133, 108/200. R7 is in spec 9.1, not 8 as D-8b3f says.
+Why: Rule and prompt were set before the first call and not changed after it. No cut answer starts with the right text.

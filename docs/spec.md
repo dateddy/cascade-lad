@@ -1,6 +1,8 @@
-# Research Spec v0.3.3: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
+# Research Spec v0.3.4: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
 *Last updated: 2026-12-23. Sections 1–12 written; section 0 to be written last.*
+
+*v0.3.4 (2026-12-23, before the pilot): sample and R7 limit of the contamination check, set before its first call (D-06dd, D-8b3f), and its result (D-1054). Changed sections: 4.4, 9.1, 9.3.*
 
 *v0.3.3 (2026-12-23, before any LLM verdict): the verifier is called through OpenRouter, pinned to DeepInfra (D-b744); an answer without content is a format error (D-afe2). Changed section: 6.3.*
 
@@ -284,7 +286,7 @@ Rules for reported numbers:
   Shares are used rather than counts because, on test windows with `<UNK>`, false positives outnumber true positives about 5 to 1 (4,101 and 796). A rule on counts would pass an LLM that always answers "normal"; such an LLM has J = 0.
 - **Prompt freeze (D-6367).** Because the pilot reads test windows, the prompt may change after it only for output format.
 - **Causal replay.** The registry is replayed in time order from an empty state at the start of the test split (Section 3.5, D-12a4). Gate 1, gate 2 and LLM-only share one prompt, so LLM-only runs once and the cascade is replayed from its cached responses. The reported cost still counts the calls the cascade would need (D-280c).
-- **Data contamination.** For 200 lines per dataset, the LLM is given the first half of a line and asked to complete it; the exact-match rate is reported. A high rate is discussed as a threat to validity.
+- **Data contamination.** For 200 lines per dataset, the LLM is given the first half of a line and asked to complete it; the exact-match rate is reported. The lines are drawn at random with a fixed seed from the distinct contents of at least 4 words, and split by words (D-06dd). R7 (Section 9.1) is triggered when at least 5% match among the lines whose second half holds a number that the first half does not show (D-8b3f); the rate over all lines is reported next to it. The result is in Section 9.3.
 - **Comparing two systems.** A difference in F1 counts as real if the 95% paired bootstrap interval of the difference, computed on the same test sequences, excludes 0. The paired bootstrap follows Koehn (2004); here both systems are resampled with the same circular blocks (Section 4.2).
 
 ### 4.5 Ablations
@@ -618,7 +620,7 @@ The largest risk is that the LLM does not remove enough false positives, because
 | R4 | Not enough GPU memory or time | No local GPU (2026-12) | Hosted inference of open weights (D-0d09) | Fallback model Llama 3.1 8B; reductions in Section 8.4 |
 | R5 | DeepLog does not reproduce the reference numbers | The reproduction check (Section 4.4) fails | Compare with deep-loglizer and LogADEmpirical under the same split | Use the LogADEmpirical implementation as stage 1 and document the gap |
 | R6 | Novelty alone solves most of BGL | The unseen-sequence baseline reaches an F1 close to DeepLog or higher | Report results separately for windows with only known templates; give more weight to RQ4 | Reframe the contribution around cost and verified explanations. **Triggered** (Stage 7, 2026-12-10): unseen-sequence F1 0.241 against DeepLog 0.000 on BGL; v0.3 routes new templates to the LLM and makes RQ4 central (D-e443, D-086d) |
-| R7 | The LLM has seen the datasets in pre-training | High exact-match rate in the contamination check (Section 4.4) | Rename identifiers and perturb parameter values, then re-run a subset | Report as a threat to validity with the measured rate |
+| R7 | The LLM has seen the datasets in pre-training | Exact-match rate of at least 5% in the contamination check, on lines with a new number in the second half (Section 4.4, D-8b3f). **Not triggered** (2026-12-23): 0% on BGL and HDFS | Rename identifiers and perturb parameter values, then re-run a subset | Report as a threat to validity with the measured rate |
 | R8 | The LLM is not deterministic at temperature 0 | Label agreement below 95% on the repeated 500-sequence subset | Majority vote over 3 runs for disagreeing sequences | Report agreement and the F1 range across runs |
 | R9 | Many outputs fail to parse | More than 3 format errors in the 150 smoke-test windows (K2, D-5c2b) | The provider's JSON mode; one retry with a format reminder | The window stays flagged with `format_error = true` and no uncertain count (D-f18d); format errors reported; Llama 3.1 8B if K2 triggers |
 | R10 | The schedule slips | A milestone in Section 10 missed by more than one week | Reductions in Section 8.4, in order | Kill criteria in Section 10 |
@@ -664,7 +666,7 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 
 **Conclusion validity**
 - Trained detectors use 3 seeds; the LLM runs once per configuration at temperature 0. Differences are judged by paired bootstrap intervals, not by point estimates alone.
-- Possible data contamination of the LLM (R7) may inflate LLM results; the measured rate is reported.
+- Possible data contamination of the LLM (R7) may inflate LLM results. In the contamination check (Section 4.4, D-1054) no line with a new number was completed exactly (0 of 133 on BGL, 0 of 200 on HDFS); over all lines the rates are 1 of 200 and 0 of 200. This shows no verbatim recall, but it does not prove that the LLM never saw the data. The check is also weak: many answers ran into the token limit in a repetition loop (76 BGL, 31 HDFS) or only repeated the first half (57 and 61), which leaves 37 of 133 and 108 of 200 real attempts.
 
 ## 10. Plan, milestones and kill criteria
 
