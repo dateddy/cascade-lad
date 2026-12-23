@@ -1,0 +1,25 @@
+# @package _global_
+# S8-4: probe and smoke test of the LLM verifier on the BGL development slice (D-5c2b).
+defaults:
+  - /llm/prompt: v2
+  - /llm/verdict: default
+  - override /dataset: bgl
+  - override /llm: qwen3_5_9b_openrouter
+
+note: verify_bgl_smoke
+dataset:
+  max_lines: 100000  # first 100k lines in file order (D-346d)
+
+verify:
+  mode: smoke  # probe (one window) | smoke | prompt_stats (prompt lengths of a split, no call)
+  dry_run: true  # true: build and write the prompts, call nothing. A real run sets false.
+  # The 50 longest prompts and 100 random ones from the rest (D-5c2b).
+  n_longest: 50
+  n_random: 100
+  seed: 0
+  probe_index: 0  # which selected window the probe sends
+  # prompt_stats compares the smoke windows with this processed split.
+  split_windows:
+    processed_key: 2d43703e2dc5fce8  # full BGL, chrono split, at the data code of 578f358
+    split: test
+    max_lines: null  # the whole log, as when that directory was built

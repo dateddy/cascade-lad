@@ -1,6 +1,8 @@
-# Research Spec v0.3.2: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
+# Research Spec v0.3.3: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
 *Last updated: 2026-12-23. Sections 1–12 written; section 0 to be written last.*
+
+*v0.3.3 (2026-12-23, before any LLM verdict): the verifier is called through OpenRouter, pinned to DeepInfra (D-b744); an answer without content is a format error (D-afe2). Changed section: 6.3.*
 
 *v0.3.2 (2026-12-23, before any LLM verdict): how the K3 interval is computed and when the pilot is unclear (D-1aa8), how thinking is turned off (D-c479), Q2 dropped (D-1de1), definition of a real problem in the prompt (D-9f93). Changed sections: 4.4, 6.3, 10.2, 12.*
 
@@ -424,8 +426,8 @@ Why:
 
 ### 6.3 Stage 2: LLM verifier
 
-**Model (D-0d09, D-1e64)**
-- Main model: **Qwen3.5-9B**, open weights under Apache 2.0, instruction-tuned, frozen, queried at temperature 0 through a hosted inference provider (assumption A4): `Qwen/Qwen3.5-9B` on DeepInfra, called directly and not through OpenRouter.
+**Model (D-0d09, D-1e64, D-b744)**
+- Main model: **Qwen3.5-9B**, open weights under Apache 2.0, instruction-tuned, frozen, queried at temperature 0 through a hosted inference provider (assumption A4): `Qwen/Qwen3.5-9B` on DeepInfra, called through OpenRouter as `qwen/qwen3.5-9b`. The request is pinned to DeepInfra's bfloat16 endpoints with fallbacks off, and only to endpoints that support every parameter sent. A response that names another provider, or none, raises an error and is not cached (D-b744).
 - Thinking mode is turned off with `reasoning.enabled = false` in the request (D-c479), to be confirmed in the smoke test; the short `reason` field in the output plays its role. A response that still contains reasoning raises an error. Output is constrained with the provider's JSON mode, and `max_tokens` is 512.
 - Fallback provider: Together with the same model, used if DeepInfra fails. The two serve different precisions (bfloat16 and FP8), so a change of provider means rerunning the whole experiment; results from two providers are never mixed.
 - Fallback model: **Llama 3.1 8B Instruct**, used only when Qwen itself fails K2: thinking cannot be turned off, or more than 3 of the 150 smoke-test windows end in a format error (Section 4.4). A provider failure does not trigger it.
@@ -454,7 +456,7 @@ Why:
 **Failure handling**
 Three kinds of failure are kept apart (D-f18d):
 - Network or HTTP error: the call is retried. It is not a verdict and is not cached.
-- Wrong output format: the LLM is asked once more with a format reminder. If that also fails, the window stays flagged with `format_error = true`, and the template's uncertain counter does not rise.
+- Wrong output format: the LLM is asked once more with a format reminder. If that also fails, the window stays flagged with `format_error = true`, and the template's uncertain counter does not rise. An answer with null or blank content is treated the same way and uses the same single reminder (D-afe2).
 - The LLM answers "uncertain": the window stays flagged and the uncertain counter rises (Section 3.5, step 7).
 
 Why:

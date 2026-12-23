@@ -427,3 +427,39 @@ Why: User 2026-12-23 asked for its removal.
 ## D-9f93 · 2026-12-23 · llm · fix/stage-8-sync
 Prompt v2 (still frozen: false) defines a real problem as a fault that needs an operator's attention (crash, hardware fault, failed or aborted operation, loss of data or connectivity) and says that one line showing one is enough to make the window anomalous. Both were written before any LLM verdict existed and do not use test labels.
 Why: User 2026-12-23: the definition is general knowledge; the one-line rule is the window label rule of spec 3.2 (a sequence is anomalous if it holds at least one anomalous line).
+
+## D-b744 · 2026-12-23 · llm · feat/stage-8-smoke
+Adds to D-1e64 and D-c479; replaces only "called directly, not through OpenRouter" in D-1e64. The verifier calls Qwen3.5-9B through OpenRouter, pinned to DeepInfra (provider.only = [deepinfra], bf16 only, require_parameters) with fallbacks off; a response whose provider field is not DeepInfra raises an error and is not cached. The rest of D-1e64 stays, including: results of two providers are never mixed. The key is read from OPENROUTER_API_KEY.
+Why: User 2026-12-23, before any LLM verdict: the risk of OpenRouter is a silent change of provider, and the pin prevents it.
+
+## D-afe2 · 2026-12-23 · llm · feat/stage-8-smoke
+Adds to D-f18d. An answer with null or blank content is a format error of that window, not a failed call: it uses the same single reminder; if the second answer is unusable too, verdict null, format_error = true, and the run goes on. A blank answer is not cached. Any other client error (network, HTTP, missing key, reasoning, malformed response, wrong upstream) stops the whole run, which continues from the cache when started again.
+Why: User 2026-12-23, before any LLM verdict: a blank answer is the model's output for one window; the other errors affect every window.
+
+## D-7233 · 2026-12-23 · scope · feat/stage-8-smoke
+experiments/runs.jsonl: committed on feat/stage-8-smoke with the S8-4 probe and smoke runs (E-320e, E-4e10, E-a4ed). The probe rows were committed before the smoke so that it started on a clean tree.
+Why: User 2026-12-23: the S8-4 request says to run through ex on a clean tree and to commit runs.jsonl.
+
+## D-675c · 2026-12-23 · llm · feat/stage-8-smoke
+S8-4 passed, no K2; adds to D-c479, D-b744. 2026-12-23, qwen/qwen3.5-9b, OpenRouter pinned to DeepInfra, bf16 (request filter; not stated in the response), prompt v2. reasoning.enabled=false works: 0 reasoning tokens. Smoke E-a4ed: 0/150 format errors. Median/p95/max: tokens in 1413/4413/4607, out 66/99.5/118; latency 2068/3391/4577 ms. Verdicts: 65 normal, 85 anomalous, 0 uncertain. Paid 0.0234 USD, at 0.08/0.12 USD per 1M in/out. Prompts over 4607 tokens are untested.
+Why: Rule of D-5c2b: at most 3/150 format errors passes. Verdict shares are recorded, not used to change the prompt.
+
+## D-f84a · 2026-12-23 · llm · feat/stage-8-smoke
+Before the v2 freeze and the pilot, check the 8 longest prompts of the whole BGL log (configs/experiment/verify_bgl_long.yaml): 3 val windows and 5 test windows of about 28,800 tokens. Prompts above 25,000 tokens exist in the test split only. Technical check: format errors, tokens, latency. No label is read and the verdicts do not change the prompt.
+Why: User 2026-12-23: the smoke test covers prompts up to 4,607 tokens only.
+
+## D-85a9 · 2026-12-23 · scope · feat/stage-8-smoke
+configs/experiment/verify_bgl_long.yaml: new, outside the S8-4 plan; it holds the settings of the long-prompt check.
+Why: User 2026-12-23 asked for the check after S8-4; parameters belong in configs.
+
+## D-90ff · 2026-12-23 · llm · feat/stage-8-smoke
+Result of the check in D-f84a, run E-306e, 2026-12-23, same model, provider and prompt as D-675c: 0/8 format errors, 0 reasoning tokens, all finish_reason stop. Tokens in 21649 to 28926, out at most 88; latency median 4106 ms, max 5501 ms; paid 0.0173 USD. The provider counted 15 tokens more than the local tokenizer on every window compared, so the prompts were not cut. Closes the gap 'prompts over 4607 tokens are untested' of D-675c.
+Why: User 2026-12-23 asked for this check before the v2 freeze and the pilot. Correctness is unknown: no label was read.
+
+## D-0f41 · 2026-12-23 · llm · feat/stage-8-smoke
+Prompt v2 (configs/llm/prompt/v2.yaml) is frozen on 2026-12-23, before the pilot (frozen: true); updates 'still frozen: false' in D-9f93. Its text is the one used in runs E-320e, E-a4ed and E-306e, so their cached answers stay valid. v2 is never edited; a wording change goes into a new version and is logged. After the pilot only output-format changes are allowed (D-6367).
+Why: User 2026-12-23: 0 format errors in the 158 windows of the smoke test and the long-prompt check. The verdicts were not used to choose or change the wording, and no label was read.
+
+## D-2df4 · 2026-12-23 · scope · feat/stage-8-smoke
+configs/llm/prompt/v2.yaml, tests/test_llm_prompt.py: outside the S8-4 plan, changed for the v2 freeze. Two assertions (test_llm_prompt.py, test_llm_runner.py) went from frozen is False to frozen is True; nothing else in them changed.
+Why: User 2026-12-23 agreed to the two test changes before they were made.

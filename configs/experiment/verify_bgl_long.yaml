@@ -1,0 +1,17 @@
+# @package _global_
+# Technical check after S8-4: the longest prompts of the whole BGL log, which the smoke test
+# (at most 4,607 tokens) does not cover. Looks at format errors, tokens and latency only: no label
+# is read, and the verdicts must not change the prompt.
+defaults:
+  - verify_bgl_smoke
+  - _self_
+
+note: verify_bgl_long
+dataset:
+  max_lines: null  # the whole log
+
+verify:
+  # By characters: 3 val windows (about 21,600-24,500 tokens), then 5 test windows (about 28,800).
+  # Prompts above 25,000 tokens exist in the test split only.
+  n_longest: 8
+  n_random: 0

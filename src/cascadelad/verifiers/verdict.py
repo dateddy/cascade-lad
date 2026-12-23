@@ -99,10 +99,9 @@ def decide(
                 attempts=attempt,
                 raw_outputs=texts,
             )
-        msgs = base + [
-            {"role": "assistant", "content": reply.text},
-            {"role": "user", "content": cfg["format_reminder"]},
-        ]
+        # A blank answer leaves no assistant turn: some providers reject one without content.
+        answer = [{"role": "assistant", "content": reply.text}] if reply.text.strip() else []
+        msgs = base + answer + [{"role": "user", "content": cfg["format_reminder"]}]
     return Verdict(
         verdict=None,
         reason="",
