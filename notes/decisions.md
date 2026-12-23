@@ -471,3 +471,8 @@ Why: User 2026-12-23, before any call: of 200 plain random BGL lines, 28 repeat 
 ## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
 R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
 Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.
+
+## D-8b3f · 2026-12-23 · llm · feat/stage-8-contamination
+R7 trigger (spec section 8): exact-match rate of at least 5%, judged per dataset, on the sampled lines whose second half holds a number that is not in the first half (a word with a digit in it, punctuation aside). The rate over all lines is reported next to it. Prompt c1 (configs/contamination/default.yaml) is final.
+Why: User 2026-12-23, before any call: in 7 of the 140 BGL lines of the old rule every number can be copied from the first half (interrupt counters of 0); those alone are 5% and could trigger R7 without any memory of the data.
+Supersedes: D-fcde

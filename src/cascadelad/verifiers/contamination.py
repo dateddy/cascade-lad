@@ -1,14 +1,15 @@
 """Contamination check: can the LLM complete log lines from memory? (S8-5, spec 4.4)
 
 The LLM gets the first half of a line and writes the rest; the exact-match rate is reported over
-all lines and over those whose second half holds a digit, which are hard to guess (D-fcde). Only
-the content column is used: a raw BGL line starts with its label.
+all lines and over those whose second half holds a number the first half does not show, which is
+hard to guess (D-8b3f). Only the content column is used: a raw BGL line starts with its label.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,7 @@ from cascadelad.verifiers.runner import PROMPTS_FILE, _spread, _total, _write_me
 from cascadelad.verifiers.windows import load_content
 
 COMPLETIONS_FILE = "completions.jsonl"
+NUMBER = re.compile(r"\w*\d\w*")  # a word with a digit in it: 12, 0x1f, 0075ded8
 
 
 @dataclass(frozen=True)
@@ -32,8 +34,9 @@ class LineProbe:
     target: str
 
     @property
-    def has_digit(self) -> bool:
-        return any(c.isdigit() for c in self.target)
+    def has_new_number(self) -> bool:
+        """The target holds a number that cannot be copied from the prefix."""
+        return bool(set(NUMBER.findall(self.target)) - set(NUMBER.findall(self.prefix)))
 
 
 def split_line(text: str) -> tuple[str, str]:
@@ -100,7 +103,7 @@ def probe_line(probe: LineProbe, client: LLMClient, cfg: Mapping) -> dict:
         "target": probe.target,
         "completion": completion,
         "match": completion is not None and is_match(completion, probe.prefix, probe.target),
-        "has_digit": probe.has_digit,
+        "has_new_number": probe.has_new_number,
         "format_error": completion is None,
         "raw_output": reply.text,
         "finish_reason": reply.finish_reason,
@@ -121,8 +124,8 @@ def _match_rate(records: Sequence[Mapping]) -> dict[str, float | int | None]:
 
 def summarize(records: Sequence[Mapping], cfg: Mapping, stats: Mapping) -> dict:
     """metrics.json of a contamination run."""
-    with_digit = _match_rate([r for r in records if r["has_digit"]])
-    rate = with_digit["rate"]
+    new_number = _match_rate([r for r in records if r["has_new_number"]])
+    rate = new_number["rate"]
     return {
         "dataset": cfg["dataset"]["name"],
         "model": cfg["llm"]["model"],
@@ -131,9 +134,9 @@ def summarize(records: Sequence[Mapping], cfg: Mapping, stats: Mapping) -> dict:
         "upstreams": sorted({str(r["upstream"]) for r in records}),
         "prompt_version": cfg["contamination"]["prompt"]["version"],
         "n_lines": len(records),
-        "exact_match": {"all": _match_rate(records), "with_digit": with_digit},
+        "exact_match": {"all": _match_rate(records), "with_new_number": new_number},
         "r7_min_rate": cfg["contamination"]["r7_min_rate"],
-        # None: no sampled line has a digit in its second half, so the rule cannot be applied.
+        # None: no sampled line has a new number in its second half, so the rule cannot be applied.
         "r7_triggered": None if rate is None else rate >= cfg["contamination"]["r7_min_rate"],
         "format_errors": sum(r["format_error"] for r in records),
         "prompt_tokens": _spread([r["prompt_tokens"] for r in records]),
@@ -168,7 +171,7 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger, **client_args: Any)
             "max_lines": cfg["dataset"]["max_lines"],
             "rows": len(content),
             "selected lines": len(probes),
-            "with a digit in the second half": sum(p.has_digit for p in probes),
+            "with a new number in the second half": sum(p.has_new_number for p in probes),
             "selection seed": c["seed"],
         },
     )
@@ -192,7 +195,7 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger, **client_args: Any)
             "dataset": cfg["dataset"]["name"],
             "prompt_version": c["prompt"]["version"],
             "n_lines": len(probes),
-            "n_with_digit": sum(p.has_digit for p in probes),
+            "n_with_new_number": sum(p.has_new_number for p in probes),
             "n_distinct_prefixes": len({p.prefix for p in probes}),
         }
         _write_metrics(metrics, run_dir, logger)

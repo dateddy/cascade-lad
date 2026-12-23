@@ -141,6 +141,21 @@ def test_parse_bad_json_is_none(text):
     assert c.parse_completion(' {"completion": "a b"} ') == "a b"
 
 
+@pytest.mark.parametrize(
+    ("prefix", "target", "expected"),
+    [
+        ("node 7 reports", "code 12", True),
+        ("node 12 reports", "code 7", True),
+        ("12 total. 0 critical", "interrupts, 0 microseconds", False),  # 0 can be copied
+        ("rank 1", "symbol 12", True),  # 1 is not 12
+        ("iar 00149f88", "dear 0075ded8", True),
+        ("5 double-hummer", "alignment exceptions", False),
+    ],
+)
+def test_has_new_number(prefix, target, expected):
+    assert c.LineProbe(0, prefix, target).has_new_number is expected
+
+
 def test_label_never_reaches_prompt(setup, tmp_path):
     """Other labels give the same prompts, and no label or header field shows up in them."""
     cfg, _, _ = setup
@@ -162,38 +177,38 @@ def test_braces_in_log_content_are_kept(setup):
 def test_metrics_counts_and_threshold(setup):
     cfg, _, run = setup
     probes = probes_of(cfg)
-    digits = [p.has_digit for p in probes]
-    assert True in digits and False in digits
-    hit = digits.index(True)
+    new = [p.has_new_number for p in probes]
+    assert True in new and False in new
+    hit = new.index(True)
     outcomes = [says(p.target if i == hit else "wrong") for i, p in enumerate(probes)]
     records, m = run(Transport(*outcomes))
     assert [r["match"] for r in records] == [i == hit for i in range(N)]
     assert m["exact_match"]["all"] == {"count": 1, "n": N, "rate": 1 / N}
-    n = sum(digits)
-    assert m["exact_match"]["with_digit"] == {"count": 1, "n": n, "rate": 1 / n}
+    n = sum(new)
+    assert m["exact_match"]["with_new_number"] == {"count": 1, "n": n, "rate": 1 / n}
     assert m["r7_triggered"] is True
     assert (m["n_lines"], m["format_errors"], m["upstreams"]) == (N, 0, ["DeepInfra"])
     assert (m["cost"]["calls"], m["cost"]["credits"], m["cost"]["reasoning_tokens"]) == (N, 2.0, 0)
 
 
-def record(match, has_digit):
+def record(match, has_new_number):
     return {
-        "match": match, "has_digit": has_digit, "format_error": False, "model": "m",
+        "match": match, "has_new_number": has_new_number, "format_error": False, "model": "m",
         "upstream": "u", "prompt_tokens": 1, "completion_tokens": 1, "reasoning_tokens": 0,
         "latency_ms": 1.0, "cost": 0.0,
     }  # fmt: skip
 
 
 @pytest.mark.parametrize(("hits", "triggered"), [(4, False), (5, True)])
-def test_r7_reads_digit_lines_only_and_includes_the_limit(setup, hits, triggered):
-    """5 of 100 triggers, 4 does not; matches on lines without a digit never count."""
+def test_r7_reads_new_number_lines_only_and_includes_the_limit(setup, hits, triggered):
+    """5 of 100 triggers, 4 does not; matches on lines without a new number never count."""
     cfg, _, _ = setup
     stats = {"api": {"calls": 0}, "cache": {"hits": 0}}
     records = [record(i < hits, True) for i in range(100)] + [record(True, False)] * 100
     assert c.summarize(records, cfg, stats)["r7_triggered"] is triggered
-    no_digit = c.summarize([record(True, False)], cfg, stats)
-    assert no_digit["r7_triggered"] is None
-    assert no_digit["exact_match"]["with_digit"] == {"count": 0, "n": 0, "rate": None}
+    none_new = c.summarize([record(True, False)], cfg, stats)
+    assert none_new["r7_triggered"] is None
+    assert none_new["exact_match"]["with_new_number"] == {"count": 0, "n": 0, "rate": None}
 
 
 def test_blank_or_bad_json_counts_as_no_match(setup):
@@ -257,7 +272,7 @@ def test_no_key_in_outputs(setup, tmp_path):
 
 
 def test_experiments_compose():
-    """D-06dd and D-fcde values, the verifier's own model settings, no call unless asked for."""
+    """D-06dd and D-8b3f values, the verifier's own model settings, no call unless asked for."""
     with initialize_config_dir(config_dir=str(ROOT / "configs"), version_base="1.3"):
         smoke = compose("config", overrides=["experiment=verify_bgl_smoke", "run_name=t"])
     llm = OmegaConf.to_container(smoke, resolve=True)["llm"]
