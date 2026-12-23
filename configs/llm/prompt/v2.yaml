@@ -1,9 +1,9 @@
 # @package llm.prompt
 # Prompt v2: one neutral prompt for gate 1, gate 2 and LLM-only (D-280c). System prompt and line
-# formats are those of v1; the user part is the user's wording of 2026-12-23 (D-9f93). Not frozen
-# yet; it is frozen and logged before the pilot (spec 6.3, D-6367).
+# formats are those of v1; the user part is the user's wording of 2026-12-23 (D-9f93). Frozen
+# 2026-12-23 by the user, before the pilot (spec 6.3, D-6367). Do not edit: a change is a new version.
 version: v2
-frozen: false
+frozen: true
 line_format: "{i}: {content}"
 repeat_format: " [×{n}]"
 system: |

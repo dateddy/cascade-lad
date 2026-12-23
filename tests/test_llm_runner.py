@@ -303,14 +303,14 @@ def test_s8_4_unknown_mode_raises(setup):
 
 
 def test_s8_4_experiment_composes():
-    """D-5c2b sizes, the pinned config, prompt v2 unfrozen, and no call unless asked for."""
+    """D-5c2b sizes, the pinned config, prompt v2 frozen, and no call unless asked for."""
     cfg = compose_cfg()
     assert cfg["dataset"]["name"] == "bgl" and cfg["dataset"]["max_lines"] == 100000
     assert cfg["dataset"]["grouping"]["size"] == 100
     verify = cfg["verify"]
     assert (verify["n_longest"], verify["n_random"], verify["dry_run"]) == (50, 100, True)
     assert cfg["llm"]["name"] == "qwen3_5_9b_openrouter"
-    assert cfg["llm"]["prompt"]["version"] == "v2" and cfg["llm"]["prompt"]["frozen"] is False
+    assert cfg["llm"]["prompt"]["version"] == "v2" and cfg["llm"]["prompt"]["frozen"] is True
     assert cfg["llm"]["verdict"]["retries"] == 1
     LLMClient(cfg["llm"], env={})  # the composed config is what the client expects
 

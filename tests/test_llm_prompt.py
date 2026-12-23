@@ -152,7 +152,7 @@ def test_s8_2_v2_names_labels_and_fields_in_order():
 
 
 def test_s8_2_v2_keeps_v1_system_and_line_format():
-    """D-dd1a: v2 is an unfrozen version that changes only the user part of v1."""
-    assert PROMPT_V2["version"] == "v2" and PROMPT_V2["frozen"] is False
+    """D-dd1a: v2 is a frozen version that changes only the user part of v1."""
+    assert PROMPT_V2["version"] == "v2" and PROMPT_V2["frozen"] is True
     for field in ("system", "line_format", "repeat_format"):
         assert PROMPT_V2[field] == PROMPT[field]

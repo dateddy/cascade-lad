@@ -455,3 +455,11 @@ Why: User 2026-12-23 asked for the check after S8-4; parameters belong in config
 ## D-90ff · 2026-12-23 · llm · feat/stage-8-smoke
 Result of the check in D-f84a, run E-306e, 2026-12-23, same model, provider and prompt as D-675c: 0/8 format errors, 0 reasoning tokens, all finish_reason stop. Tokens in 21649 to 28926, out at most 88; latency median 4106 ms, max 5501 ms; paid 0.0173 USD. The provider counted 15 tokens more than the local tokenizer on every window compared, so the prompts were not cut. Closes the gap 'prompts over 4607 tokens are untested' of D-675c.
 Why: User 2026-12-23 asked for this check before the v2 freeze and the pilot. Correctness is unknown: no label was read.
+
+## D-0f41 · 2026-12-23 · llm · feat/stage-8-smoke
+Prompt v2 (configs/llm/prompt/v2.yaml) is frozen on 2026-12-23, before the pilot (frozen: true); updates 'still frozen: false' in D-9f93. Its text is the one used in runs E-320e, E-a4ed and E-306e, so their cached answers stay valid. v2 is never edited; a wording change goes into a new version and is logged. After the pilot only output-format changes are allowed (D-6367).
+Why: User 2026-12-23: 0 format errors in the 158 windows of the smoke test and the long-prompt check. The verdicts were not used to choose or change the wording, and no label was read.
+
+## D-2df4 · 2026-12-23 · scope · feat/stage-8-smoke
+configs/llm/prompt/v2.yaml, tests/test_llm_prompt.py: outside the S8-4 plan, changed for the v2 freeze. Two assertions (test_llm_prompt.py, test_llm_runner.py) went from frozen is False to frozen is True; nothing else in them changed.
+Why: User 2026-12-23 agreed to the two test changes before they were made.
