@@ -326,3 +326,13 @@ def test_s8_4_script_dry_run(setup, tmp_path):
     subprocess.run(command, cwd=ROOT, check=True)
     names = {p.name for p in (tmp_path / "runs" / "s").iterdir()}
     assert names == {"config.yaml", "git_commit.txt", "run.log", "prompts.jsonl", "metrics.json"}
+
+
+def test_long_prompt_experiment_only_changes_the_selection():
+    with initialize_config_dir(config_dir=str(ROOT / "configs"), version_base="1.3"):
+        cfg = compose("config", overrides=["experiment=verify_bgl_long", "run_name=t"])
+    long, smoke = OmegaConf.to_container(cfg, resolve=True), compose_cfg()
+    assert long["llm"] == smoke["llm"]
+    assert long["dataset"] == {**smoke["dataset"], "max_lines": None}
+    assert long["verify"] == {**smoke["verify"], "n_longest": 8, "n_random": 0}
+    assert long["verify"]["dry_run"] is True

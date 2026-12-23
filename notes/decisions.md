@@ -443,3 +443,11 @@ Why: User 2026-12-23: the S8-4 request says to run through ex on a clean tree an
 ## D-675c · 2026-12-23 · llm · feat/stage-8-smoke
 S8-4 passed, no K2; adds to D-c479, D-b744. 2026-12-23, qwen/qwen3.5-9b, OpenRouter pinned to DeepInfra, bf16 (request filter; not stated in the response), prompt v2. reasoning.enabled=false works: 0 reasoning tokens. Smoke E-a4ed: 0/150 format errors. Median/p95/max: tokens in 1413/4413/4607, out 66/99.5/118; latency 2068/3391/4577 ms. Verdicts: 65 normal, 85 anomalous, 0 uncertain. Paid 0.0234 USD, at 0.08/0.12 USD per 1M in/out. Prompts over 4607 tokens are untested.
 Why: Rule of D-5c2b: at most 3/150 format errors passes. Verdict shares are recorded, not used to change the prompt.
+
+## D-f84a · 2026-12-23 · llm · feat/stage-8-smoke
+Before the v2 freeze and the pilot, check the 8 longest prompts of the whole BGL log (configs/experiment/verify_bgl_long.yaml): 3 val windows and 5 test windows of about 28,800 tokens. Prompts above 25,000 tokens exist in the test split only. Technical check: format errors, tokens, latency. No label is read and the verdicts do not change the prompt.
+Why: User 2026-12-23: the smoke test covers prompts up to 4,607 tokens only.
+
+## D-85a9 · 2026-12-23 · scope · feat/stage-8-smoke
+configs/experiment/verify_bgl_long.yaml: new, outside the S8-4 plan; it holds the settings of the long-prompt check.
+Why: User 2026-12-23 asked for the check after S8-4; parameters belong in configs.
