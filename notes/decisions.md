@@ -463,3 +463,11 @@ Why: User 2026-12-23: 0 format errors in the 158 windows of the smoke test and t
 ## D-2df4 · 2026-12-23 · scope · feat/stage-8-smoke
 configs/llm/prompt/v2.yaml, tests/test_llm_prompt.py: outside the S8-4 plan, changed for the v2 freeze. Two assertions (test_llm_prompt.py, test_llm_runner.py) went from frozen is False to frozen is True; nothing else in them changed.
 Why: User 2026-12-23 agreed to the two test changes before they were made.
+
+## D-06dd · 2026-12-23 · llm · feat/stage-8-contamination
+S8-5 sample: 200 lines per dataset drawn at random with seed 0 from the content column, distinct contents, at least 4 words. A line is split by words: the first len//2 words are given, the rest is the target. Match = identical, case included, after collapsing whitespace; an echoed first half is removed first. One call per line, no reminder; invalid JSON or a blank answer is a non-match and is counted.
+Why: User 2026-12-23, before any call: of 200 plain random BGL lines, 28 repeat another one and 92 have fewer than 4 words, too short to split. No label is read.
+
+## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
+R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
+Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.

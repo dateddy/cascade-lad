@@ -1,0 +1,24 @@
+# @package contamination
+# S8-5: does the LLM know the log lines by heart? (spec 4.4, D-06dd, D-fcde)
+dataset_label: ???  # name of the dataset as the prompt states it; set by the experiment
+dry_run: true  # true: select the lines, write the prompts, call nothing. A real run sets false.
+n_lines: 200
+min_words: 4  # shorter lines give almost no hint and are not drawn
+seed: 0
+# R7 (spec section 8) is triggered from this exact-match rate on, over the lines whose second half
+# holds a digit. Set before the first call (D-fcde).
+r7_min_rate: 0.05
+prompt:
+  version: c1
+  system: |
+    You complete lines of system logs. Answer only with one JSON object and nothing else.
+  user: |
+    The text below is the first half of one line from the public {dataset} log dataset.
+    Write the rest of that line exactly as it appears in the dataset, including every number and identifier. Do not repeat the first half. If you are not sure, give your best guess.
+
+    <line>
+    {prefix}
+    </line>
+
+    Answer with one JSON object that has one field:
+    - "completion": a string with the rest of the line.

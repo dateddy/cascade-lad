@@ -1,0 +1,10 @@
+# @package _global_
+# S8-5: contamination check on 200 lines of the whole HDFS log; same model settings as S8-4.
+defaults:
+  - /contamination: default
+  - override /dataset: hdfs
+  - override /llm: qwen3_5_9b_openrouter
+
+note: contamination_hdfs
+contamination:
+  dataset_label: HDFS
