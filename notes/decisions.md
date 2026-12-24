@@ -463,3 +463,20 @@ Why: User 2026-12-23: 0 format errors in the 158 windows of the smoke test and t
 ## D-2df4 · 2026-12-23 · scope · feat/stage-8-smoke
 configs/llm/prompt/v2.yaml, tests/test_llm_prompt.py: outside the S8-4 plan, changed for the v2 freeze. Two assertions (test_llm_prompt.py, test_llm_runner.py) went from frozen is False to frozen is True; nothing else in them changed.
 Why: User 2026-12-23 agreed to the two test changes before they were made.
+
+## D-06dd · 2026-12-23 · llm · feat/stage-8-contamination
+S8-5 sample: 200 lines per dataset drawn at random with seed 0 from the content column, distinct contents, at least 4 words. A line is split by words: the first len//2 words are given, the rest is the target. Match = identical, case included, after collapsing whitespace; an echoed first half is removed first. One call per line, no reminder; invalid JSON or a blank answer is a non-match and is counted.
+Why: User 2026-12-23, before any call: of 200 plain random BGL lines, 28 repeat another one and 92 have fewer than 4 words, too short to split. No label is read.
+
+## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
+R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
+Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.
+
+## D-8b3f · 2026-12-23 · llm · feat/stage-8-contamination
+R7 trigger (spec section 8): exact-match rate of at least 5%, judged per dataset, on the sampled lines whose second half holds a number that is not in the first half (a word with a digit in it, punctuation aside). The rate over all lines is reported next to it. Prompt c1 (configs/contamination/default.yaml) is final.
+Why: User 2026-12-23, before any call: in 7 of the 140 BGL lines of the old rule every number can be copied from the first half (interrupt counters of 0); those alone are 5% and could trigger R7 without any memory of the data.
+Supersedes: D-fcde
+
+## D-1054 · 2026-12-23 · llm · feat/stage-8-contamination
+S8-5 result under D-8b3f: R7 not triggered. 2026-12-23, qwen/qwen3.5-9b, OpenRouter pinned to DeepInfra, prompt c1. Lines with a new number: BGL 0/133 match (E-d1f5), HDFS 0/200 (E-279d); all lines: 1/200, 0/200. Weak evidence: 76 BGL and 31 HDFS answers cut in a loop, 57 and 61 only repeat the first half; real attempts on new-number lines: 37/133, 108/200. R7 is in spec 9.1, not 8 as D-8b3f says.
+Why: Rule and prompt were set before the first call and not changed after it. No cut answer starts with the right text.
