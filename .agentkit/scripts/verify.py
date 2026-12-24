@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """verify - the single "is this done?" gate: format, lint, typecheck, tests, integrity, diff-cover, plan scope.
 
-  verify.py                 full run (plain CLI): every stage, exit 0 PASS / 1 FAIL / 2 PASS WITH TEST CHANGES
+  verify.py                 full run (plain CLI): every stage, exit 0 PASS / 1 FAIL / 2 PASS WITH TEST CHANGES or
+                            NOTHING VERIFIED (no lint, typecheck or test command ran)
   verify.py --push          git pre-push: same exit codes; stages from verify.push_stages (default: all)
   verify.py --hook          Claude Code Stop hook; stages from verify.hook_stages (default: lint tests integrity scope)
   verify.py --edit [FILE]   PostToolUse hook: ruff check --fix + ruff format on that one file (FILE, or JSON on stdin)
@@ -10,7 +11,9 @@
   verify.py --detect        print the command each stage would run, and why
   verify.py --print-migrated-config   print the `verify` block equal to the current config (JSON, to paste; writes nothing)
 
-Exit codes. CLI and --push: 0 pass, 1 fail, 2 pass but test files were deleted, skipped or weakened (ask the user).
+Exit codes. CLI and --push: 0 pass, 1 fail, 2 pass but test files were deleted, skipped or weakened (ask the user);
+plain CLI also 2 when nothing was verified. Tests run with pytest; under "auto" a repository whose pytest is missing or
+broken falls back to `python -m unittest discover` when it has unittest.TestCase tests.
 --hook: 0 pass, 2 fail (exit 2 stops Claude from finishing and feeds stderr back; exit 1 would not block). It blocks
 only on what the agent can fix alone; a plan saved but not applied (no task note) is a SKIP. If the hook JSON on stdin
 has "stop_hook_active": true (Claude is already continuing because of a Stop hook) it never exits 2: it prints the
@@ -20,24 +23,32 @@ is the result. Full logs: .agentkit/logs/verify-<stage>.log.
 
 Config (.agentkit.json, block `verify`): <stage>: "auto" | "<command>" | false, plus ruff_cmd, pytest_cmd, pytest_args,
 diff_cover_cmd, fail_under, coverage_xml, scope_ignore, hook_stages, push_stages. The 0.5.0 keys (guards.ruff, guards.pytest,
-guards.*_cmd, guards.hook_stages, verify.test, ...) still work and print a deprecation WARN. A missing tool fails its
-stage; it never passes silently. The scope stage is skipped when the branch has no plan (lite path).
+guards.*_cmd, guards.hook_stages, verify.test, ...) still work and print a deprecation WARN. A missing tool fails a stage
+that is required; under "auto" the stage is a SKIP and a passing VERDICT names it (NOT CHECKED: ...). The scope stage is
+skipped when the branch has no plan (lite path).
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
+import importlib.util
 import json
+import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import akcore as ak  # noqa: E402
+from plan import base_line, planned_files  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ALL_STAGES = ("format", "lint", "typecheck", "tests", "integrity", "diff-cover", "scope")
+PROJECT_STAGES = ("lint", "typecheck", "tests")  # formatting alone verifies nothing
+NO_AFFECTED = "no affected tests"
 HOOK_DEFAULT = ("lint", "tests", "integrity", "scope")
 QUIET = {"format", "typecheck", "integrity"}  # a SKIP row of these is not printed (the 0.5.0 summary had four rows)
 KEY = {"diff-cover": "diff_cover"}
@@ -104,10 +115,15 @@ def say(*lines: str) -> None:
 
 
 class Res:
-    """Outcome of one stage: PASS, FAIL, WARN (test changes), SKIP."""
+    """Outcome of one stage: PASS, FAIL, WARN (test changes), SKIP. unchecked: a SKIP of a stage that should have run but
+    could not (missing tool, no report), not one skipped by design or by the user's choice; the VERDICT line names it."""
 
-    def __init__(self, status: str, note: str = "", detail: str = "") -> None:
-        self.status, self.note, self.detail = status, note, detail
+    def __init__(self, status: str, note: str = "", detail: str = "", unchecked: bool = False) -> None:
+        self.status, self.note, self.detail, self.unchecked = status, note, detail, unchecked
+
+
+def not_checked(note: str) -> Res:
+    return Res("SKIP", note, unchecked=True)
 
 
 class Ctx:
@@ -177,13 +193,13 @@ def missing_tool(ctx: Ctx, tool: str, stage: str, tool_key: str = "") -> Res | N
     if required(ctx.cfg, stage, tool_key):
         return Res("FAIL", detail=f"{tool} not found: install it, or set {switch_name(ctx.cfg, stage)} to false in "
                                   ".agentkit.json to skip this stage")
-    return Res("SKIP", f"{tool} not found (auto; set {switch_name(ctx.cfg, stage)} to true to require it)")
+    return not_checked(f"{tool} not found (auto; set {switch_name(ctx.cfg, stage)} to true to require it)")
 
 
 def run_detected(ctx: Ctx, stage: str, cmd: str) -> Res:
     """A command found by detect(): the project configures that tool, but it may not be installed here."""
     if not required(ctx.cfg, stage) and not ak.has_tool(cmd.split()[0]):
-        return Res("SKIP", f"{cmd.split()[0]} not found (auto; set {switch_name(ctx.cfg, stage)} to true to require it)")
+        return not_checked(f"{cmd.split()[0]} not found (auto; set {switch_name(ctx.cfg, stage)} to true to require it)")
     return run_shell_stage(ctx, stage, cmd)
 
 
@@ -262,17 +278,10 @@ def detect(root: Path) -> dict[str, tuple[str, str]]:
 
 
 # ---------------------------------------------------------------- affected tests
-def helper(name: str, *rel: str) -> Path | None:
-    for p in (HERE / name, HERE.joinpath("..", *rel).resolve()):
-        if p.is_file():
-            return p
-    return None
-
-
 def affected_tests(ctx: Ctx) -> tuple[list[str] | None, str]:
     """Test files in the blast radius of the changed files, or (None, why) when unknown."""
-    rm = helper("repomap.py", "skills", "economizing-context", "scripts", "repomap.py")
-    if rm is None:
+    rm = HERE / "repomap.py"
+    if not rm.is_file():
         return None, "repomap.py not installed"
     try:
         rc, out = ak.run_argv([sys.executable, str(rm), "--zone-from-diff", "--json"], ctx.root)
@@ -315,6 +324,12 @@ def format_with_lint(ctx: Ctx) -> bool:
     return disabled(ctx, "format") is None and not custom_cmd(ctx, "format") and "format" not in ctx.detected
 
 
+def has_python(root: Path) -> bool:
+    """A file for ruff to read: tracked or untracked, not ignored, and not one of the kit's own scripts (RUFF_EXCLUDE)."""
+    skip = [f":(exclude){d}" for d in RUFF_EXCLUDE[1::2]]
+    return bool(ak.git_lines(["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.py", "*.pyi", "*.ipynb", *skip], root))
+
+
 def stage_ruff(ctx: Ctx, stage: str) -> Res:
     """lint = ruff check (+ ruff format --check); format = a formatter other than ruff, or ruff format --check alone."""
     cmd = custom_cmd(ctx, stage)
@@ -331,6 +346,8 @@ def stage_ruff(ctx: Ctx, stage: str) -> Res:
     miss = missing_tool(ctx, argv[0].split()[0], stage, "ruff_cmd")
     if miss:
         return miss
+    if targets == ["."] and not has_python(ctx.root):
+        return Res("SKIP", "no python files")  # ruff exits 0 on nothing, which is not a PASS
     rc, out = ak.run_argv(argv, ctx.root)
     if stage == "lint" and format_with_lint(ctx):
         rc2, out2 = ak.run_argv(ruff_argv(ctx, "format", targets), ctx.root)
@@ -347,47 +364,97 @@ def stage_typecheck(ctx: Ctx) -> Res:
     return Res("SKIP", "none configured")
 
 
+def unittest_cmd(root: Path) -> str | None:
+    """`python -m unittest discover ...` when the repository has unittest.TestCase tests, else None."""
+    dirs = [d for d in ("tests", "test") if (root / d).is_dir()]
+    files = [p for d in dirs for p in sorted((root / d).rglob("test*.py"))] + sorted(root.glob("test_*.py"))
+    if not any("unittest.TestCase" in read(p) for p in files):
+        return None
+    d = next((d for d in dirs if any((root / d).rglob("test*.py"))), ".")
+    top = " -t ." if d != "." and (root / d / "__init__.py").exists() else ""
+    return f'"{Path(sys.executable).as_posix()}" -m unittest discover -s {d}{top}'
+
+
+def run_unittest(ctx: Ctx, cmd: str, tests: list[str], why: str) -> Res:
+    ctx.args.notes.append(f"--- note: tests: {why} - ran unittest")
+    if ctx.narrow:
+        cmd = narrow_test_cmd(ctx.root, cmd, tests) or cmd
+    return run_shell_stage(ctx, "tests", cmd)
+
+
+def cov_args(ctx: Ctx) -> list[str]:
+    """The coverage options of a full pytest run. A --cov=<path> in verify.pytest_args stands alone: a second, bare --cov
+    would make pytest-cov forget it."""
+    extra = str(ctx.cfg.verify("pytest_args", "") or "").split()
+    bare = [] if any(x == "--cov" or x.startswith("--cov=") for x in extra) else ["--cov"]
+    return [*bare, f"--cov-report=xml:{ctx.xml}", *extra]
+
+
+def run_python_tests(ctx: Ctx, tests: list[str]) -> Res:
+    """pytest (with coverage on a full run), or unittest when pytest is missing or broken and nobody asked for pytest."""
+    pytest = ctx.tool("pytest_cmd", "pytest")
+    auto = not required(ctx.cfg, "tests", "pytest_cmd")
+    fallback = unittest_cmd(ctx.root) if auto else None
+    if auto and not ak.resolve_exe(pytest[0]) and ak.has_tool("python -m pytest"):
+        pytest = [sys.executable, "-m", "pytest"]  # installed for this interpreter, but its script is not on PATH
+    miss = missing_tool(ctx, pytest[0], "tests", "pytest_cmd")
+    if miss:
+        if fallback:
+            return run_unittest(ctx, fallback, tests, "pytest not found")
+        ctx.tests_rc = 1 if miss.status == "FAIL" else 0
+        return miss
+    extra = str(ctx.cfg.verify("pytest_args", "") or "").split()
+    if ctx.narrow:
+        argv = [*pytest, *extra, *tests]
+    else:
+        xml = ctx.root / ctx.xml
+        xml.parent.mkdir(parents=True, exist_ok=True)
+        if xml.exists():
+            xml.unlink()
+        argv = [*pytest, *cov_args(ctx)]
+    rc, out = ak.run_argv(argv, ctx.root)
+    if "unrecognized arguments: --cov" in out:
+        if required(ctx.cfg, "diff-cover", "diff_cover_cmd") or not auto:
+            out += "\npytest-cov is not installed: pip install pytest-cov, or set verify.tests to false"
+        else:
+            ctx.args.notes.append("--- note: tests: pytest-cov is not installed - ran without coverage, so diff-cover has no report")
+            rc, out = ak.run_argv([*pytest, *extra], ctx.root)
+    if rc != 0 and fallback and out.lstrip().startswith("Traceback (most recent call last)"):  # pytest died before its first line
+        return run_unittest(ctx, fallback, tests, "pytest not runnable: " + out.strip().splitlines()[-1][:140])
+    if rc == 5 and auto:  # pytest: no tests collected
+        write_log(ctx, "tests", out)
+        return not_checked("pytest collected no tests: the change is unverified by tests")
+    return finish(ctx, "tests", rc, out)
+
+
 def stage_tests(ctx: Ctx) -> Res:
     cmd = custom_cmd(ctx, "tests")
     detected = (ctx.detected.get("tests") or ("",))[0] if not cmd else ""
     if detected and not required(ctx.cfg, "tests") and not ak.has_tool(detected.split()[0]):
-        return Res("SKIP", f"{detected.split()[0]} not found (auto; set {switch_name(ctx.cfg, 'tests')} to true to require it)")
+        return not_checked(f"{detected.split()[0]} not found (auto; set {switch_name(ctx.cfg, 'tests')} to true to require it)")
     cmd = cmd or detected
     tests: list[str] = []
     if ctx.narrow:
         found, why = affected_tests(ctx)
         if found is None:
             if ctx.mode == "hook":
-                return Res("SKIP", f"affected tests unavailable: {why}")
+                return not_checked(f"affected tests unavailable: {why}")
             ctx.args.notes.append(f"--- note: affected: {why} - ran the full test stage")
             ctx.narrow = False
         elif not found:
-            return Res("SKIP", "no affected tests")
+            return Res("SKIP", NO_AFFECTED)
         else:
             tests = found
     if cmd:
         if ctx.narrow:
             cmd = narrow_test_cmd(ctx.root, cmd, tests)
             if cmd is None:
-                return Res("SKIP", "the test command cannot be narrowed to affected tests")
+                return not_checked("the test command cannot be narrowed to affected tests")
         res = run_shell_stage(ctx, "tests", cmd)
     else:
-        pytest = ctx.tool("pytest_cmd", "pytest")
-        extra = str(ctx.cfg.verify("pytest_args", "") or "").split()
-        miss = missing_tool(ctx, pytest[0], "tests", "pytest_cmd")
-        if miss:
-            ctx.tests_rc = 1 if miss.status == "FAIL" else 0
-            return miss
-        if ctx.narrow:
-            argv = [*pytest, *extra, *tests]
-        else:
-            xml = ctx.root / ctx.xml
-            xml.parent.mkdir(parents=True, exist_ok=True)
-            xml.unlink(missing_ok=True)
-            argv = [*pytest, "--cov", f"--cov-report=xml:{ctx.xml}", *extra]
-        res = run_argv_stage(ctx, "tests", argv)
-        if "unrecognized arguments: --cov" in res.detail:
-            res.detail += "\npytest-cov is not installed: pip install pytest-cov, or set verify.tests to false"
+        res = run_python_tests(ctx, tests)
+        if res.status == "SKIP":
+            return res
     if not ctx.narrow:
         ctx.tests_rc = 0 if res.status == "PASS" else 1
     return res
@@ -421,6 +488,104 @@ def stage_integrity(ctx: Ctx) -> Res:
     return Res("WARN", f"{len(notes)} finding(s)", "\n".join("  " + n for n in notes))
 
 
+# ---------------------------------------------------------------- changed files the coverage report does not know
+def coverage_rules(ctx: Ctx) -> tuple[bool, list[str]]:
+    """(the project chose what is measured, its omit globs): coverage.py's config, or a --cov=<path> in the test command."""
+    chosen = bool(re.search(r"--cov(=| +(?!-))\S", " ".join([str(ctx.cfg.verify("pytest_args", "") or ""), custom_cmd(ctx, "tests") or ""])))
+    ini = ("coverage:run", "coverage:report")
+    for name, heads in ((".coveragerc", ("run", "report")), ("setup.cfg", ini), ("tox.ini", ini),
+                        ("pyproject.toml", ("tool.coverage.run", "tool.coverage.report"))):
+        text = read(ctx.root / name).replace("\r", "")
+        body = "\n".join(m for h in heads for m in re.findall(rf"^\[{re.escape(h)}\][^\n]*\n(.*?)(?=^\[|\Z)", text, re.M | re.S))
+        if not body:
+            continue
+
+        def values(key: str) -> list[str]:
+            if name.endswith(".toml"):
+                m = re.search(rf"^{key}\s*=\s*(\[.*?\]|[^\n]*)", body, re.M | re.S)
+                return re.findall(r"""["']([^"'\n]+)["']""", m[1]) if m else []
+            found = re.findall(rf"^{key}[ \t]*[=:][ \t]*(.*(?:\n[ \t]+.*)*)", body, re.M)
+            return [v.strip() for f in found for v in re.split(r"[,\n]", f) if v.strip() and not v.strip().startswith("#")]
+
+        return chosen or any(values(k) for k in ("source", "source_pkgs", "source_dirs", "include")), values("omit")
+    return chosen, []
+
+
+def statement_lines(text: str) -> list[int]:
+    """First lines of the statements coverage.py would count; [] when the file does not parse. Docstrings and what a
+    `# pragma: no cover` line opens are left out."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return []
+    src = text.splitlines()
+    found: set[int] = set()
+    excluded: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.stmt):
+            continue
+        if re.search(r"#\s*pragma:\s*no\s*cover", src[node.lineno - 1]):
+            excluded.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+            found.add(node.lineno)
+    return sorted(found - excluded)
+
+
+def reported_files(xml: Path, root: Path) -> set[str] | None:
+    """Repo-relative paths (lower case on Windows) in a Cobertura report, or None when it cannot be read or names no file."""
+    try:
+        tree = ET.parse(xml)
+    except (OSError, ET.ParseError):
+        return None
+    sources = [s.text.strip() for s in tree.iterfind("sources/source") if s.text and s.text.strip()]
+    out = set()
+    for c in tree.iter("class"):
+        name = c.get("filename") or ""
+        for base in ("", *sources):
+            try:
+                path = os.path.relpath(os.path.join(root, base, name), root).replace("\\", "/")
+            except ValueError:  # another drive
+                continue
+            out.add(path.lower() if ak.IS_NT else path)
+    return out or None
+
+
+def unreported_files(ctx: Ctx, untracked: list[str]) -> dict[str, list[int]]:
+    """Changed Python files that no test imports, with their statement lines. `pytest --cov` leaves such a file out of the
+    report, and diff-cover passes over a file it has no data for: a module without any test would count as covered."""
+    chosen, omit = coverage_rules(ctx)
+    known = None if chosen else reported_files(ctx.root / ctx.xml, ctx.root)
+    if known is None:
+        return {}
+    root = ctx.root.as_posix()
+    out = {}
+    for f in ctx.changed:
+        p = ctx.root / f
+        if not f.endswith(".py") or (f.lower() if ak.IS_NT else f) in known or not p.is_file() or TEST_PATH.search(f) \
+                or p.name == "conftest.py" or f.startswith((".agentkit/", ".claude/")) or (ctx.mode == "push" and f in untracked):
+            continue
+        if any(fnmatch.fnmatchcase(x, g) for g0 in omit for g in (g0, g0.rstrip("/") + "/*") for x in (f, f"{root}/{f}")):
+            continue
+        lines = statement_lines(read(p))
+        if lines:
+            out[f] = lines
+    return out
+
+
+def write_unreported(ctx: Ctx, files: dict[str, list[int]]) -> str:
+    """A second Cobertura report in which every statement of `files` is uncovered; its repo-relative path."""
+    top = ET.Element("coverage")
+    classes = ET.SubElement(ET.SubElement(ET.SubElement(top, "packages"), "package", name="not-imported"), "classes")
+    for f, nums in files.items():
+        lines = ET.SubElement(ET.SubElement(classes, "class", filename=f, name=f), "lines")
+        for n in nums:
+            ET.SubElement(lines, "line", number=str(n), hits="0")
+    rel = ".agentkit/logs/coverage-not-imported.xml"
+    write_log(ctx, "diff-cover", "")  # makes the directory and its .gitignore
+    ET.ElementTree(top).write(ctx.root / rel, encoding="utf-8", xml_declaration=True)
+    return rel
+
+
 def stage_diffcover(ctx: Ctx) -> Res:
     if ctx.args.affected:
         return Res("SKIP", "affected run has no coverage report")
@@ -434,11 +599,25 @@ def stage_diffcover(ctx: Ctx) -> Res:
     if not ctx.base:
         return Res("FAIL", detail="no base branch found: set notes.base_branch in .agentkit.json")
     if not (ctx.root / ctx.xml).is_file() and not required(ctx.cfg, "diff-cover", "diff_cover_cmd"):
-        return Res("SKIP", f"no coverage report ({ctx.xml}): the tests stage did not write one")
+        return not_checked(f"no coverage report ({ctx.xml}): the tests stage did not write one")
     if not (ctx.root / ctx.xml).is_file():
         return Res("FAIL", detail=f"{ctx.xml} is missing: diff-cover needs the coverage report of the tests stage "
                                   f"({switch_name(ctx.cfg, 'tests')})")
-    return run_argv_stage(ctx, "diff-cover", [*dc, ctx.xml, f"--compare-branch={ctx.base}", f"--fail-under={under}"])
+    untracked = ak.git_lines(["ls-files", "--others", "--exclude-standard", "--", "*.py"], ctx.root)
+    missing = unreported_files(ctx, untracked)
+    argv = [*dc, ctx.xml, *([write_unreported(ctx, missing)] if missing else []), f"--compare-branch={ctx.base}", f"--fail-under={under}"]
+    flag = ["--include-untracked"] if untracked and ctx.mode != "push" else []  # vf runs before the commit; a push has only commits
+    rc, out = ak.run_argv([*argv, *flag], ctx.root)
+    if flag and rc != 0 and "unrecognized arguments: --include-untracked" in out:
+        ctx.args.notes.append("--- note: diff-cover: this version cannot see untracked files; commit, then run vf again")
+        rc, out = ak.run_argv(argv, ctx.root)
+    if missing:
+        out = out.rstrip("\n") + f"\nNo test imports: {', '.join(missing)}. Every changed line there counts as uncovered.\n"
+    res = finish(ctx, "diff-cover", rc, out)
+    if missing and res.status == "PASS":  # tested lines elsewhere in the branch keep the total above fail_under: say it anyway
+        names = list(missing)
+        res.note = f"no test imports {', '.join(names[:5])}{f' (+{len(names) - 5} more)' if len(names) > 5 else ''}"
+    return res
 
 
 def branch_decisions(ctx: Ctx) -> str:
@@ -468,6 +647,26 @@ def in_plan(path: str, allowed: list[str]) -> bool:
     return False
 
 
+def scope_base(ctx: Ctx, plan: Path) -> str:
+    """What the scope check compares with: the plan's `Base:` branch while it is not merged, else the base branch."""
+    name = base_line(plan)
+    for ref in (name, f"origin/{name}") if name else ():
+        if ak.git(["rev-parse", "--verify", "-q", f"{ref}^{{commit}}"], ctx.root)[0] == 0:
+            merged = ak.git(["merge-base", "--is-ancestor", ref, ctx.base], ctx.root)[0] == 0
+            return ctx.base if merged else ref
+    return ctx.base
+
+
+def stacked_on(ctx: Ctx, bad: list[str]) -> str:
+    """The unmerged local branch this one was created from, when it accounts for some of the out-of-plan files; else ""."""
+    refs = ak.git_lines(["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "--merged=HEAD",
+                         f"--no-merged={ctx.base}", "refs/heads"], ctx.root)
+    for ref in refs:
+        if ref != ctx.branch and set(bad) & set(ak.git_lines(["diff", "--name-only", f"{ctx.base}...{ref}"], ctx.root)):
+            return ref
+    return ""
+
+
 def stage_scope(ctx: Ctx) -> Res:
     tasks = ctx.cfg.notes_dir() / "tasks"
     plan = tasks / f"{ak.slug(ctx.branch or 'detached')}.plan.md"
@@ -477,22 +676,22 @@ def stage_scope(ctx: Ctx) -> Res:
         return Res("SKIP", "plan not applied yet (no task note): run pl apply once the plan is accepted")
     if not ctx.base:
         return Res("FAIL", detail="no base branch found: set notes.base_branch in .agentkit.json")
-    plan_py = helper("plan.py", "skills", "writing-plans", "scripts", "plan.py")
-    if plan_py is None:
-        return Res("FAIL", detail="plan.py not found; run install.py again")
-    import subprocess
-    p = subprocess.run([sys.executable, str(plan_py), "field", "files", "--cumulative"], cwd=ctx.root, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", env=ak.CHILD_ENV)
-    if p.returncode != 0:
-        return Res("FAIL", detail=p.stderr)
-    allowed = [x.strip() for x in p.stdout.splitlines() if x.strip()]
+    allowed, why = planned_files(plan, tasks / f"{ak.slug(ctx.branch)}.md")
+    if why:
+        return Res("FAIL", detail=why)
     logged = branch_decisions(ctx)
-    bad = [f for f in ctx.changed if not in_plan(f, allowed) and not (logged and mentions(logged, f))]
+    base = scope_base(ctx, plan)
+    changed = ctx.changed if base == ctx.base else changed_files(ctx.root, base, ctx.ignores)
+    bad = [f for f in changed if not in_plan(f, allowed) and not (logged and mentions(logged, f))]
     if not bad:
-        return Res("PASS")
+        return Res("PASS", "" if base == ctx.base else f"compared with {base} (Base: in the plan)")
     lines = [f"Out-of-plan file: {f}. Log the reason in the decision log or revert." for f in bad[:10]]
     if len(bad) > 10:
         lines.append(f"(+{len(bad) - 10} more)")
+    parent = stacked_on(ctx, bad) if base == ctx.base else ""
+    if parent:
+        lines.append(f"This branch was created from {parent}, which is not merged into {ctx.base}. If its files are the ones above, "
+                     f"add the line `Base: {parent}` under `# Plan:` in {plan.relative_to(ctx.root).as_posix()}, or merge it first.")
     lines.append('(log: nt decide --topic scope --text "<path>: <why>")')
     return Res("FAIL", detail="\n".join(lines))
 
@@ -539,8 +738,40 @@ def select(ctx: Ctx, fail) -> tuple[list[str], str]:
 
 
 # ---------------------------------------------------------------- modes
+def imports_settled(file: Path, root: Path) -> bool:
+    """Every absolute import of `file` can be placed: standard library, installed, or a module that exists in the repository.
+
+    ruff sorts an import it cannot find as third-party. A test written before its module would be re-sorted that way, and be
+    wrong as soon as the module exists.
+    """
+    try:
+        tree = ast.parse(read(file))
+    except (SyntaxError, ValueError):
+        return False
+    names = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+    names += [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and not n.level and n.module]
+    site_dirs = [d for v in (".venv", "venv") for pat in ("Lib/site-packages", "lib/python*/site-packages") for d in (root / v).glob(pat)]
+
+    def settled(name: str) -> bool:
+        top, rel = name.split(".")[0], name.replace(".", "/")
+        for src in (root, root / "src"):
+            if (src / top).is_dir() or (src / f"{top}.py").is_file():
+                return (src / rel).is_dir() or (src / f"{rel}.py").is_file()
+        if top in getattr(sys, "stdlib_module_names", ()) or any(next(d.glob(pat), None) for d in site_dirs for pat in (top, f"{top}.*")):
+            return True
+        try:
+            return importlib.util.find_spec(top) is not None
+        except (ImportError, ValueError):
+            return False
+
+    return all(settled(n) for n in dict.fromkeys(names))
+
+
 def edit_mode(arg: str) -> int:
-    """PostToolUse: ruff check --fix and ruff format on the one .py file just edited, if it is in this repository."""
+    """PostToolUse: ruff check --fix and ruff format on the one .py file just edited, if it is in this repository.
+
+    Half-done work is left alone, for `vf` to judge: an import nothing uses yet, and the order of imports ruff cannot place.
+    """
     raw = sys.stdin.read() if arg == "-" else ""
     file = arg
     if arg == "-":
@@ -555,21 +786,30 @@ def edit_mode(arg: str) -> int:
     if root is None or not Path(file).is_file() or not ak.in_repo(file, root):
         return 0
     cfg = ak.Cfg(root, warn=False)
-    ctx_off = [cfg.verify(k, "auto") for k in ("lint", "format")]
-    if all(v is False or ak.is_off(v) or cfg.is_null(k) for v, k in zip(ctx_off, ("lint", "format"))):
+    on = {k: not (cfg.verify(k, "auto") is False or ak.is_off(cfg.verify(k, "auto")) or cfg.is_null(k)) for k in ("lint", "format")}
+    if not any(on.values()):
         return 0
-    if any(isinstance(v, str) and v.strip() and v.strip().lower() != "auto" for v in ctx_off):
-        return 0  # a user command replaces ruff: not ours to run on one file
+    for k, word in (("lint", "check"), ("format", "format")):
+        v = cfg.verify(k, "auto")
+        custom = on[k] and isinstance(v, str) and v.strip() and v.strip().lower() != "auto"
+        if custom and not (cfg.explicit("ruff_cmd") and re.search(rf"\bruff(\.exe)?\s+{word}\b", v)):
+            return 0  # a user command replaces ruff: not ours to run on one file, unless ruff_cmd says which ruff it is
     ruff = str(cfg.verify("ruff_cmd", "ruff")).split() or ["ruff"]
     if not (ak.resolve_exe(ruff[0]) or ak.has_tool(ruff[0])):
         if not (required(cfg, "lint", "ruff_cmd") or required(cfg, "format", "ruff_cmd")):
             return 0  # auto: no ruff here, nothing to run
         say(f"{ruff[0]} not found: install it, or set {switch_name(cfg, 'lint')} to false in .agentkit.json to skip this stage")
         return 2
-    rc, out = ak.run_argv([*ruff, "check", "--fix", "--quiet", "--force-exclude", *RUFF_EXCLUDE, file], root)
-    ak.run_argv([*ruff, "format", "--quiet", "--force-exclude", *RUFF_EXCLUDE, file], root)
-    if rc != 0:
-        say(f"ruff left problems in {file}:", *out.rstrip("\n").split("\n")[-MAX_LINES:])
+    later = ["F401"] if imports_settled(Path(file), root) else ["F401", "I001"]
+    rc, out = 0, ""
+    if on["lint"]:
+        rc, out = ak.run_argv([*ruff, "check", "--fix", "--quiet", "--force-exclude", "--output-format", "concise",
+                               "--extend-unfixable", ",".join(later), *RUFF_EXCLUDE, file], root)
+    if on["format"]:
+        ak.run_argv([*ruff, "format", "--quiet", "--force-exclude", *RUFF_EXCLUDE, file], root)
+    left = [x for x in out.splitlines() if x.strip() and not re.search(rf":\d+: ({'|'.join(later)}) ", x)]
+    if rc != 0 and (left or not out.strip()):
+        say(f"ruff left problems in {file}:", *left[-MAX_LINES:])
         return 2
     return 0
 
@@ -587,7 +827,7 @@ def describe(ctx: Ctx, stage: str) -> tuple[str, str]:
     if stage in ("format", "lint"):
         return " ".join(ruff_argv(ctx, stage, ["."])), "default: ruff"
     if stage == "tests":
-        return " ".join([*ctx.tool("pytest_cmd", "pytest"), "--cov", f"--cov-report=xml:{ctx.xml}"]), "default: pytest"
+        return " ".join([*ctx.tool("pytest_cmd", "pytest"), *cov_args(ctx)]), "default: pytest"
     if stage == "diff-cover":
         return " ".join([*ctx.tool("diff_cover_cmd", "diff-cover"), ctx.xml, f"--compare-branch={ctx.base or '<base>'}",
                          f"--fail-under={ctx.cfg.verify('fail_under', 90)}"]), "default: diff-cover"
@@ -649,7 +889,9 @@ def main(argv: list[str] | None = None) -> int:
             say(*cfg.warnings)
             for st in selected:
                 cmd, why = describe(ctx, st)
-                bad = "" if cmd in ("-", "(built in)") or ak.has_tool(cmd.split()[0]) else "  [tool not installed]"
+                found = cmd in ("-", "(built in)") or ak.has_tool(cmd.split()[0]) or (
+                    st == "tests" and cmd.split()[0] == "pytest" and ak.has_tool("python -m pytest"))
+                bad = "" if found else "  [tool not installed]"
                 print(f"{st:10} {cmd:40} ({why}){bad}")
             return 0
         ctx.changed = changed_files(root, ctx.base, ctx.ignores)
@@ -665,6 +907,7 @@ def run_all(ctx: Ctx, selected: list[str], src: str, stop_active: bool, fail_rc:
     rows: list[tuple[str, Res]] = []
     failed = False
     warned = False
+    ran = False  # a stage that runs the project's own checks gave a result
     for stage in ALL_STAGES:
         off = disabled(ctx, stage)
         if off:
@@ -678,10 +921,11 @@ def run_all(ctx: Ctx, selected: list[str], src: str, stop_active: bool, fail_rc:
             if res.status == "WARN" and ctx.mode == "push":
                 res.status = "PASS"  # pre-push only reports them
         rows.append((stage, res))
+        ran |= stage in PROJECT_STAGES and (res.status in ("PASS", "FAIL") or res.note == NO_AFFECTED)
         failed |= res.status == "FAIL"
         warned |= res.status == "WARN"
     for stage, res in rows:
-        if res.status == "SKIP" and stage in QUIET:
+        if res.status == "SKIP" and stage in QUIET and not res.unchecked:
             continue
         say(f"{stage:<11} {res.status:<5} {res.note}".rstrip())
     for stage, res in rows:
@@ -691,11 +935,22 @@ def run_all(ctx: Ctx, selected: list[str], src: str, stop_active: bool, fail_rc:
         title = "integrity (report these to the user; do not hide them)" if stage == "integrity" else stage
         say(f"--- {title}", *(lines[:MAX_LINES] if stage in HEAD_FIRST else lines[-MAX_LINES:]))
     say(*ctx.args.notes)
+    # a hook must not block on a repository without checks; --stages, or lint and tests switched off, is the user's choice;
+    # any other plain run in which no check ran must not be called a PASS
+    chosen = ctx.args.stages is not None or (disabled(ctx, "lint") and disabled(ctx, "tests"))
+    if not failed and not ran and ctx.mode == "cli" and not chosen:
+        say("VERDICT: NOTHING VERIFIED (exit 2) - no lint, typecheck or test command ran. Tell the user; consider setting "
+            "commands under verify in .agentkit.json.")
+        return 2
+    tag = " (affected only)" if ctx.args.affected and ctx.narrow else ""
+    gaps = [stage for stage, res in rows if res.unchecked]
+    gap = f"NOT CHECKED: {', '.join(gaps)} (reason above; tell the user)" if gaps else ""
     if not failed and not warned:
-        say("VERDICT: PASS (exit 0)")
+        say(f"VERDICT: PASS (exit 0){tag}" + (f" - {gap}" if gap else ""))
         return 0
     if not failed:
-        say("VERDICT: PASS WITH TEST CHANGES (exit 2) - get the user's OK on the changes above before reporting done.")
+        say(f"VERDICT: PASS WITH TEST CHANGES (exit 2){tag} - get the user's OK on the changes above before reporting done."
+            + (f" {gap}" if gap else ""))
         return 2
     if stop_active:
         say("VERDICT: FAIL (exit 0, not blocking: stop_hook_active is true, this stop was already blocked once) - "
