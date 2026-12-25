@@ -37,7 +37,6 @@
   "experiments": {
     "dir": "experiments",
     "default_metrics": ["test.precision", "test.recall", "test.f1", "test.fp", "test.fn"]
-  },
+  }
 
-  "fs": {"allow_read": ["**/.env.example", "**/.env.sample", "**/.env.template", "**/.env"]}
 }
