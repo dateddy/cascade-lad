@@ -1,0 +1,21 @@
+# @package _global_
+# S8-10: join the pilot's verdicts with the validation labels and apply K3 (D-55cc, D-dd63).
+# The data configs equal prepare_bgl_pilot, so the processed key names D_val+, whose val labels
+# are read here, after every verdict is written. Give both run names on the command line:
+# pilot_eval.verify_run=<name> pilot_eval.baseline_run=<name>
+defaults:
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+note: evaluate_bgl_pilot
+split:
+  drop_val_anomalies: false  # same as prepare_bgl_pilot
+
+pilot_eval:
+  verify_run: ???    # run of verify_bgl_pilot, under paths.runs_dir
+  baseline_run: ???  # gate-baseline run on the validation period, under paths.runs_dir
+  split: val
+  expected_windows: 902  # new-template windows of the validation period (D-55cc)
+  top_groups: 5          # leave-one-group-out over the largest groups of equal N(S) (D-76fa)

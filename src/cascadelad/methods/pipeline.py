@@ -42,6 +42,21 @@ def check_end_token(cfg: Mapping) -> None:
         )
 
 
+def check_val_is_clean(cfg: Mapping) -> None:
+    """Refuse the pilot dataset D_val+ (validation period with its anomalous windows) here.
+
+    D_val+ is read by the pilot's go/no-go and the hypothesis thresholds only (D-dd63): no
+    detector fit, early stopping or threshold may see it. It is the split with clean train and
+    anomalous val; the dirty-train ablation, with both flags false, is allowed (S9-10).
+    """
+    split = cfg["split"]
+    if split["drop_train_anomalies"] and not split["drop_val_anomalies"]:
+        raise ValueError(
+            "split.drop_train_anomalies=true with split.drop_val_anomalies=false is the pilot "
+            "dataset D_val+: detectors and thresholds must not read it (D-dd63)"
+        )
+
+
 def check_score_from(cfg: Mapping, source: Mapping) -> None:
     """Raise ValueError listing every config key that differs from the source run (D7-0)."""
     problems = [
@@ -129,6 +144,7 @@ def run_pipeline(
     encoded with; its hash is stored in `run_dir` and, with score_from, checked first.
     """
     check_end_token(cfg)
+    check_val_is_clean(cfg)
     policy = cfg["threshold"]
     checkpoint = score_from_checkpoint(cfg)
     if vocab_path is None:

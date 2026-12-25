@@ -299,7 +299,7 @@ def test_s8_4_probe_fails_on_reasoning_tokens(setup, tokens):
 def test_s8_4_unknown_mode_raises(setup):
     _, _, run = setup
     with pytest.raises(ValueError, match="verify.mode"):
-        run(Transport(), mode="pilot")
+        run(Transport(), mode="no_such_mode")
 
 
 def test_s8_4_experiment_composes():

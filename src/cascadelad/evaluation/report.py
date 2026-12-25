@@ -14,6 +14,7 @@ from cascadelad.evaluation.metrics import (
     classification_metrics,
     recall_at_flag_rate,
     resolve_block_length,
+    youden_j,
 )
 
 NA = "n/a"
@@ -28,7 +29,7 @@ _FIXED_COLUMNS = (
     ("AU-PR", "au_pr"),
     ("flag", "flag_rate"),
 )
-_SHORT = dict((key, name) for name, key in _FIXED_COLUMNS)
+_SHORT = {**{key: name for name, key in _FIXED_COLUMNS}, "j": "J"}  # J: CI table only
 NO_SEED = "-"
 REPORTED_MISSING = "-"  # metric a paper does not report
 COUNT_MEAN_DECIMALS = 1  # TP/FP/FN/TN over several seeds print as a mean, without std
@@ -49,20 +50,31 @@ def evaluate(
     seed: int,
     ci_level: float,
     block_length: int | None,
-) -> dict[str, float | int]:
+    clusters=None,
+) -> dict[str, float | int | str]:
     """Classification metrics, bootstrap CIs, AU-PR and recall at each flag rate.
 
     Each metric in `ci_metrics` gets `<m>_ci_low` / `<m>_ci_high` from the circular block
-    bootstrap, and `ci_block_length` records the block length used (D-5a19). `scores` may be
+    bootstrap, and `ci_block_length` records the block length used (D-5a19). With `clusters`
+    (calendar day per window, D-76fa) whole clusters are resampled and `ci_unit` = "day" and
+    `ci_n_clusters` are written instead. With "j" in `ci_metrics`, `j` is added. `scores` may be
     None for methods without a continuous score; the score-based entries are then nan.
     This is the only function that turns labels into metrics for a run.
     """
-    out: dict[str, float | int] = dict(classification_metrics(y_true, y_pred))
-    ci = bootstrap_ci(y_true, y_pred, tuple(ci_metrics), n_resamples, seed, ci_level, block_length)
+    out: dict[str, float | int | str] = dict(classification_metrics(y_true, y_pred))
+    ci = bootstrap_ci(
+        y_true, y_pred, tuple(ci_metrics), n_resamples, seed, ci_level, block_length, clusters
+    )
     for name, (_, lower, upper) in ci.items():
         out[f"{name}_ci_low"] = lower
         out[f"{name}_ci_high"] = upper
-    out["ci_block_length"] = resolve_block_length(int(out["n"]), block_length)
+    if "j" in ci:
+        out["j"] = youden_j(y_true, y_pred)
+    if clusters is None:
+        out["ci_block_length"] = resolve_block_length(int(out["n"]), block_length)
+    else:
+        out["ci_unit"] = "day"
+        out["ci_n_clusters"] = int(np.unique(np.asarray(clusters)).size)
     if scores is None:
         out["au_pr"] = float("nan")
         out.update({_rate_key(r): float("nan") for r in flag_rates})
@@ -174,16 +186,22 @@ def format_ci_table(
     """Markdown CI table (D-5a19): one row per method and seed, never aggregated over seeds.
 
     A method maps to one metric dict per seed (aligned with `seeds`), or to a single dict
-    for a deterministic method, printed with seed "-".
+    for a deterministic method, printed with seed "-". All rows must use the same resampling
+    unit: blocks of rows (column L) or calendar days (column days).
     """
     names = _ci_metric_keys(rows)
     header = ["method", "seed"]
     for key in names:
         header += [_SHORT[key], f"{_SHORT[key]} CI"]
-    header.append("L")
+    units = {run.get("ci_unit") == "day" for runs in rows.values() for run in runs}
+    if len(units) > 1:
+        raise ValueError("CI table mixes day-cluster and block intervals")
+    by_day = True in units
+    header.append("days" if by_day else "L")
+    method_name = "cluster bootstrap by calendar day" if by_day else "circular block bootstrap"
     lines = [
         f"dataset: {dataset} | split: {split} | seeds: {','.join(map(str, seeds))}"
-        f" | ci: {ci_level:.0%} circular block bootstrap",
+        f" | ci: {ci_level:.0%} {method_name}",
         "",
         "| " + " | ".join(header) + " |",
         "|" + "|".join(["---", "---:", *["---:"] * (len(header) - 2)]) + "|",
@@ -199,7 +217,10 @@ def format_ci_table(
             cells = [method, label]
             for key in names:
                 lo, hi = run[f"{key}_ci_low"], run[f"{key}_ci_high"]
-                cells += [f"{run[key]:.{decimals}f}", f"[{lo:.{decimals}f}, {hi:.{decimals}f}]"]
-            cells.append(str(int(run["ci_block_length"])))
+                point, low, high = (
+                    NA if np.isnan(v) else f"{v:.{decimals}f}" for v in (run[key], lo, hi)
+                )
+                cells += [point, f"[{low}, {high}]"]
+            cells.append(str(int(run["ci_n_clusters" if by_day else "ci_block_length"])))
             lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"

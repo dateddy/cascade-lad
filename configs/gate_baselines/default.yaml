@@ -1,0 +1,13 @@
+# @package gate_baselines
+# S8-9 (D-53d4): baselines without an LLM. The experiment sets the period, the source runs, the
+# parse and the interval unit.
+period: ???  # validation (D_val+, BGL only) | test
+seeds: [0, 1, 2]  # detector seeds, all in one run (D-8981)
+source_run: ???  # run dir of the trained detector, with {seed} in it
+parsed_key: ???  # data/parsed/<key> of the parse the processed windows were built from
+# Keyword rule of spec 4.3: fixed list, not tuned. Case-insensitive substring of the content.
+keywords: [error, fail, fatal, exception, panic, abort, terminated]
+ci_unit: ???  # day (BGL, D-76fa) | block (HDFS, D-b6c5)
+ci_metrics: [f1, recall]
+expected: null  # new-template window counts of the period; any other count stops the run
+count_only: false  # true: count the windows with a new template and stop; reads no label

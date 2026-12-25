@@ -6,12 +6,15 @@ from cascadelad.evaluation.metrics import (
     _block_indices,
     average_precision,
     bootstrap_ci,
+    calendar_days,
     classification_metrics,
     confusion,
     paired_bootstrap_diff,
     recall_at_flag_rate,
     resolve_block_length,
     top_k_mask,
+    undefined_j_resamples,
+    youden_j,
 )
 
 Y_TRUE = np.array([1, 1, 1, 0, 0, 0, 0, 1, 0, 0])
@@ -315,3 +318,141 @@ def test_paired_diff_block_identical_systems_is_zero():
     y_true, y_pred = _fixture()
     out = paired_bootstrap_diff(y_true, y_pred, y_pred, "f1", **{**KW, "block_length": 25})
     assert out == (0.0, 0.0, 0.0)
+
+
+# S8-8 / D-76fa: cluster bootstrap by calendar day, and Youden's J (D-8981).
+
+CKW = {"n_resamples": 200, "seed": 0, "ci_level": 0.95, "block_length": None}
+ALL_METRICS = ("precision", "recall", "f1", "specificity", "mcc", "j")
+
+
+def _clustered():
+    """Unequal, interleaved clusters whose first-appearance order is not the sorted order."""
+    labels = np.array([7] * 9 + [2] * 3 + [5] * 14 + [7] * 4 + [1] * 2 + [2] * 8)
+    rng = np.random.default_rng(21)
+    y_true = (rng.random(labels.size) < 0.4).astype(int)
+    a = np.where(rng.random(labels.size) < 0.25, 1 - y_true, y_true)
+    b = (rng.random(labels.size) < 0.5).astype(int)
+    return labels, y_true, a, b
+
+
+def _slow_resamples(labels, n_resamples, seed):
+    """Window indices of every cluster resample, built one cluster at a time."""
+    order = list(dict.fromkeys(labels.tolist()))
+    members = [np.flatnonzero(labels == label) for label in order]
+    draws = np.random.default_rng(seed).integers(0, len(order), size=(n_resamples, len(order)))
+    return [np.concatenate([members[c] for c in row]) for row in draws]
+
+
+def test_s8_8_one_window_per_cluster_equals_iid():
+    y_true, y_pred = _fixture(n=80)
+    other = np.roll(y_pred, 3)
+    labels = np.arange(80)[::-1]  # distinct labels, sorted order opposite to appearance
+    iid = {**CKW, "block_length": 1}
+    assert bootstrap_ci(y_true, y_pred, ALL_METRICS, **CKW, clusters=labels) == bootstrap_ci(
+        y_true, y_pred, ALL_METRICS, **iid
+    )
+    assert paired_bootstrap_diff(
+        y_true, y_pred, other, "j", **CKW, clusters=labels
+    ) == paired_bootstrap_diff(y_true, y_pred, other, "j", **iid)
+
+
+def test_s8_8_clusters_are_resampled_whole(monkeypatch):
+    labels, y_true, y_pred, _ = _clustered()
+    resamples = _slow_resamples(labels, CKW["n_resamples"], CKW["seed"])
+    out = bootstrap_ci(y_true, y_pred, ("precision", "f1", "j"), **CKW, clusters=labels)
+    for name in ("precision", "f1"):
+        values = [classification_metrics(y_true[i], y_pred[i])[name] for i in resamples]
+        assert out[name][1:] == pytest.approx(np.percentile(values, [2.5, 97.5]), abs=1e-12)
+    values = [youden_j(y_true[i], y_pred[i]) for i in resamples]
+    assert out["j"][1:] == pytest.approx(np.nanpercentile(values, [2.5, 97.5]), abs=1e-12)
+    # drawing in several chunks must not change the result
+    monkeypatch.setattr("cascadelad.evaluation.metrics._MAX_INDEX_CELLS", 30)
+    assert bootstrap_ci(y_true, y_pred, ("precision", "f1", "j"), **CKW, clusters=labels) == out
+
+
+def test_s8_8_cluster_ci_wider_on_day_bursts():
+    rng = np.random.default_rng(11)
+    bursts = rng.random(100) < 0.3
+    y_true = np.repeat(bursts, 40).astype(int)
+    y_pred = (y_true.astype(bool) & np.repeat(rng.random(100) < 0.6, 40)).astype(int)
+    days = np.repeat(np.arange(100), 40)
+    kw = {"n_resamples": 500, "seed": 0, "ci_level": 0.95}
+    _, lo_iid, hi_iid = bootstrap_ci(y_true, y_pred, ("recall",), **kw, block_length=1)["recall"]
+    _, lo_day, hi_day = bootstrap_ci(
+        y_true, y_pred, ("recall",), **kw, block_length=None, clusters=days
+    )["recall"]
+    assert hi_day - lo_day > 2 * (hi_iid - lo_iid)
+
+
+def test_s8_8_paired_uses_same_days():
+    labels, y_true, a, b = _clustered()
+    same = paired_bootstrap_diff(y_true, a, a, "f1", **CKW, clusters=labels)
+    assert same == (0.0, 0.0, 0.0)
+    resamples = _slow_resamples(labels, CKW["n_resamples"], CKW["seed"])
+    diffs = [youden_j(y_true[i], a[i]) - youden_j(y_true[i], b[i]) for i in resamples]
+    point, lower, upper = paired_bootstrap_diff(y_true, a, b, "j", **CKW, clusters=labels)
+    assert point == pytest.approx(youden_j(y_true, a) - youden_j(y_true, b), abs=1e-12)
+    assert (lower, upper) == pytest.approx(np.nanpercentile(diffs, [2.5, 97.5]), abs=1e-12)
+
+
+def test_s8_8_j_hand_value():
+    expected = TP / (TP + FN) + TN / (TN + FP) - 1  # 3/4 + 4/6 - 1 = 5/12
+    assert youden_j(Y_TRUE, Y_PRED) == pytest.approx(expected, abs=1e-12)
+    assert bootstrap_ci(Y_TRUE, Y_PRED, ("j",), **CKW)["j"][0] == pytest.approx(5 / 12)
+    assert youden_j(Y_TRUE, np.ones(10, dtype=int)) == 0.0
+    assert np.isnan(youden_j(np.zeros(4, dtype=int), np.array([0, 1, 0, 1])))
+    assert np.isnan(youden_j(np.ones(4, dtype=int), np.array([0, 1, 0, 1])))
+    assert "j" not in classification_metrics(Y_TRUE, Y_PRED)  # metrics.json keys unchanged
+
+
+def test_s8_8_j_undefined_resamples_excluded_and_counted():
+    # one all-anomalous day and one all-normal day: a resample that draws a day twice has no J,
+    # every other resample has J = 3/4 + 3/4 - 1
+    days = np.repeat([0, 1], 4)
+    y_true = np.repeat([1, 0], 4)
+    y_pred = np.array([1, 1, 1, 0, 1, 0, 0, 0])
+    draws = np.random.default_rng(0).integers(0, 2, size=(200, 2))
+    n_undefined = int((draws[:, 0] == draws[:, 1]).sum())
+    assert 0 < n_undefined < 200
+    assert undefined_j_resamples(y_true, 200, 0, None, clusters=days) == n_undefined
+    assert bootstrap_ci(y_true, y_pred, ("j",), **CKW, clusters=days)["j"] == (0.5, 0.5, 0.5)
+    always = np.ones(8, dtype=int)
+    paired = paired_bootstrap_diff(y_true, y_pred, always, "j", **CKW, clusters=days)
+    assert paired == (0.5, 0.5, 0.5)
+    # no anomalous window at all: no resample has J
+    none = np.zeros(8, dtype=int)
+    assert undefined_j_resamples(none, 200, 0, None, clusters=days) == 200
+    assert np.isnan(bootstrap_ci(none, y_pred, ("j",), **CKW, clusters=days)["j"]).all()
+    # block draws: the count matches the very index matrix that bootstrap_ci uses
+    rare = np.array([1, 0, 0, 0, 0, 0, 0, 0])
+    idx = _block_indices(np.random.default_rng(0), n=8, block_length=2, rows=200)
+    assert undefined_j_resamples(rare, 200, 0, 2) == int((rare[idx].sum(axis=1) == 0).sum())
+
+
+def test_s8_8_clusters_with_block_length_raises():
+    y_true, y_pred = _fixture(n=20)
+    days = np.repeat(np.arange(4), 5)
+    for bad in (
+        {"block_length": 2, "clusters": days},
+        {"block_length": None, "clusters": days[:-1]},
+        {"block_length": None, "clusters": days.reshape(4, 5)},
+    ):
+        kw = {"n_resamples": 10, "seed": 0, **bad}
+        with pytest.raises(ValueError):
+            bootstrap_ci(y_true, y_pred, ("f1",), ci_level=0.95, **kw)
+        with pytest.raises(ValueError):
+            paired_bootstrap_diff(y_true, y_pred, y_pred, "f1", ci_level=0.95, **kw)
+        with pytest.raises(ValueError):
+            undefined_j_resamples(y_true, **kw)
+
+
+def test_s8_8_calendar_days_split_at_midnight():
+    stamps = np.array(
+        ["2005-06-03T00:00:00", "2005-06-03T23:59:59.999", "2005-06-04T00:00:00"],
+        dtype="datetime64[ns]",
+    )
+    days = calendar_days(stamps)
+    assert days.astype(str).tolist() == ["2005-06-03", "2005-06-03", "2005-06-04"]
+    with pytest.raises(ValueError):
+        calendar_days(np.array([1117756800, 1117843200]))
