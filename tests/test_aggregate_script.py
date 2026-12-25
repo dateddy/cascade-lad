@@ -18,6 +18,7 @@ def run_script(tmp_path: Path, seeds: tuple[int, ...]) -> subprocess.CompletedPr
             f"runs_dir={runs.as_posix()}",
             f"output_dir={(tmp_path / 'out').as_posix()}",
             "reported_files=[]",
+            "gate_runs=[]",
             "methods=[{label:PCA,runs:['pca_s*']}]",
         ],
         cwd=ROOT,

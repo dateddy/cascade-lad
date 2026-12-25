@@ -1,4 +1,4 @@
-"""Multi-seed result tables for results/ (S7-3, S7-4).
+"""Multi-seed result tables for results/ (S7-3, S7-4, S8-9).
 
 Runs are chosen explicitly in configs/aggregate.yaml, one label per method variant (D-133c).
 Every selected run must come from a clean git tree and the full dataset (data.max_lines null,
@@ -21,6 +21,8 @@ from cascadelad.evaluation.report import (
 RUN_FILES = ("config.yaml", "metrics.json", "git_commit.txt")
 CLEAN_STATE = "clean"
 BASELINE_THRESHOLD = "rule"  # trivial baselines use a fixed rule, not a fitted threshold
+GATE_NO_SEED = "all"  # key of an S8-9 row that does not depend on the detector seed (keyword)
+PILOT_PERIOD = "validation"  # D_val+, read by the pilot only (D-dd63)
 
 
 class AggregationError(Exception):
@@ -44,6 +46,20 @@ class RunRecord:
     ci_level: float
     test_dedup: dict | None = None  # D-8293 view, present only when the run wrote it
     baselines_dedup: dict[str, dict] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GateRecord:
+    """One S8-9 run: every baseline without an LLM on one period, all detector seeds (D-8981)."""
+
+    run_name: str
+    dataset: str
+    split: str
+    period: str
+    seeds: list[int]
+    threshold_method: str
+    ci_level: float
+    rows: dict[str, list[dict]]  # one metric dict per seed; a single one without a seed
 
 
 def _flatten(tree: dict, prefix: str = "") -> dict[str, object]:
@@ -84,7 +100,8 @@ def _select(runs_dir: Path, methods: list[dict], errors: list[str]) -> list[tupl
     return selected
 
 
-def _load_one(label: str, run: Path, errors: list[str]) -> tuple[RunRecord, dict] | None:
+def _read_run(run: Path, errors: list[str]) -> tuple[dict, dict] | None:
+    """(config, metrics) of a run that may go into results/: complete, clean tree, all lines."""
     missing = [name for name in RUN_FILES if not (run / name).is_file()]
     if missing:
         errors.append(f"{run.name}: missing {', '.join(missing)}")
@@ -103,8 +120,14 @@ def _load_one(label: str, run: Path, errors: list[str]) -> tuple[RunRecord, dict
     elif data["max_lines"] is not None:
         errors.append(f"{run.name}: data.max_lines = {data['max_lines']}, must be null")
         ok = False
-    if not ok:
+    return (config, metrics) if ok else None
+
+
+def _load_one(label: str, run: Path, errors: list[str]) -> tuple[RunRecord, dict] | None:
+    loaded = _read_run(run, errors)
+    if loaded is None:
         return None
+    config, metrics = loaded
     record = RunRecord(
         label=label,
         run_name=run.name,
@@ -148,6 +171,57 @@ def load_runs(runs_dir: Path, methods: list[dict], ignore_keys: list[str]) -> li
                 errors.append(f"{run.name}: config differs from {ref_name} (label {label!r}) "
                               f"in {', '.join(diff)}")  # fmt: skip
                 continue
+        records.append(record)
+    if errors:
+        raise AggregationError(errors)
+    return records
+
+
+def _gate_rows(run_name: str, metrics: dict, errors: list[str]) -> dict[str, list[dict]]:
+    """Rows of an S8-9 metrics.json as `format_table` takes them, in seed order."""
+    out: dict[str, list[dict]] = {}
+    for method, runs in metrics["rows"].items():
+        keys = [GATE_NO_SEED] if GATE_NO_SEED in runs else [f"seed{k}" for k in metrics["seeds"]]
+        missing = [key for key in keys if key not in runs]
+        if missing:
+            errors.append(f"{run_name}: {method} has no row for {', '.join(missing)}")
+            continue
+        out[method] = [runs[key] for key in keys]
+    return out
+
+
+def load_gate_runs(runs_dir: Path, names: list[str], min_seeds: int) -> list[GateRecord]:
+    """Load and check the S8-9 runs, in config order; AggregationError lists all problems."""
+    errors: list[str] = []
+    records: list[GateRecord] = []
+    owner: dict[tuple[str, str, str], str] = {}
+    for name in names:
+        run = Path(runs_dir) / name
+        if not run.is_dir():
+            errors.append(f"gate_runs: no run {name!r} in {runs_dir}")
+            continue
+        loaded = _read_run(run, errors)
+        if loaded is None:
+            continue
+        config, metrics = loaded
+        seeds = sorted(set(metrics["seeds"]))
+        if len(seeds) < min_seeds:
+            errors.append(f"{name}: {len(seeds)} seed(s) {seeds}, need at least {min_seeds}")
+        record = GateRecord(
+            run_name=name,
+            dataset=config["dataset"]["name"],
+            split=config["split"]["name"],
+            period=metrics["period"],
+            seeds=metrics["seeds"],
+            threshold_method=config["threshold"]["method"],
+            ci_level=float(config["evaluation"]["bootstrap"]["ci_level"]),
+            rows=_gate_rows(name, metrics, errors),
+        )
+        key = (record.dataset, record.split, record.period)
+        if key in owner:
+            errors.append(f"{' x '.join(key)}: selected twice ({owner[key]}, {name})")
+            continue
+        owner[key] = name
         records.append(record)
     if errors:
         raise AggregationError(errors)
@@ -277,11 +351,32 @@ def _ci_level(key: TableKey, table: dict[str, list[RunRecord]], errors: list[str
     return min(levels)
 
 
+def _gate_text(record: GateRecord, cfg: dict) -> list[str]:
+    """Section of one S8-9 run: the shared metric table, then its own CI table."""
+    title = f"## baselines without an LLM (S8-9): {record.split}, {record.period}\n"
+    note = ["Pilot period (D_val+), not a main result.\n"] if record.period == PILOT_PERIOD else []
+    threshold = (f"{record.threshold_method} on D_val (routing_only: D_val with empty N(S)); "
+                 "keyword: rule")  # fmt: skip
+    common = {
+        "dataset": record.dataset,
+        "split": f"{record.split} ({record.period})",
+        "seeds": record.seeds,
+        "decimals": cfg["decimals"],
+    }
+    return [
+        title,
+        *note,
+        format_table(record.rows, threshold=threshold, ddof=cfg["std_ddof"], **common),
+        format_ci_table(record.rows, ci_level=record.ci_level, **common),
+    ]
+
+
 def _dataset_text(
     dataset: str,
     groups: dict[TableKey, dict[str, list[RunRecord]]],
     baselines: dict[tuple[str, str], dict[str, list[dict]]],
     baselines_dedup: dict[tuple[str, str], dict[str, list[dict]]],
+    gate_records: list[GateRecord],
     reported: list[dict],
     cfg: dict,
     errors: list[str],
@@ -327,6 +422,9 @@ def _dataset_text(
             parts.append(format_table(base_dedup, dataset=dataset, split=f"{split} ({DEDUP_VIEW})",
                                       seeds=_seeds(split_records), threshold=BASELINE_THRESHOLD,
                                       decimals=decimals, ddof=ddof))  # fmt: skip
+    for record in gate_records:
+        if record.dataset == dataset:
+            parts += _gate_text(record, cfg)
     table = format_reported_table(reported, dataset=dataset, decimals=decimals)
     if table:
         parts.append("## reported (not our runs)\n")
@@ -338,7 +436,8 @@ def aggregate(cfg: dict) -> list[Path]:
     """Check the selected runs, then write <output_dir>/<dataset>.md for each dataset.
 
     Nothing is written unless every check passes. Per split: one mean ± std table and one CI
-    table (D-5a19) per threshold_method, then the baseline table; reported paper numbers last.
+    table (D-5a19) per threshold_method, then the baseline table; then one section per S8-9 run
+    (`gate_runs`, optional); reported paper numbers last.
     """
     if not cfg["methods"]:
         raise AggregationError(["no run selected: configs/aggregate.yaml methods is empty"])
@@ -346,13 +445,25 @@ def aggregate(cfg: dict) -> list[Path]:
     groups = group_runs(records, cfg["min_seeds"])
     baselines = collect_baselines(records)
     baselines_dedup = collect_baselines(records, dedup=True)
+    gate_records = load_gate_runs(
+        Path(cfg["runs_dir"]), cfg.get("gate_runs") or [], cfg["min_seeds"]
+    )
     reported = load_reported(cfg["reported_files"])
-    errors: list[str] = []
+    datasets = list(dict.fromkeys(r.dataset for r in records))
+    errors = [f"{r.run_name}: dataset {r.dataset} has no run in methods"
+              for r in gate_records if r.dataset not in datasets]  # fmt: skip
     texts = {
         dataset: _dataset_text(
-            dataset, groups, baselines, baselines_dedup, reported.get(dataset, []), cfg, errors
+            dataset,
+            groups,
+            baselines,
+            baselines_dedup,
+            gate_records,
+            reported.get(dataset, []),
+            cfg,
+            errors,
         )
-        for dataset in dict.fromkeys(r.dataset for r in records)
+        for dataset in datasets
     }
     if errors:
         raise AggregationError(errors)

@@ -28,6 +28,12 @@ methods:
   # D7-1: the deeplog_noend checkpoints rescored with window_score=count_outside_topg (D7-0)
   - {label: "deeplog_noend_outside_topg (diagnostic)", runs: ["2026-12-22_bgl_deeplog_noend_outside_topg_seed*"]}
   # 2026-12-10_hdfs_deeplog_random_seed0 is a labeled comparison, not listed (D-7c4e)
+# S8-9 baselines without an LLM (D-53d4): exact run names. One run holds every detector seed of one
+# dataset and period (D-8981); the clean-tree, max_lines and min_seeds checks above apply to it too.
+gate_runs:
+  - 2026-12-25_bgl_gate_baselines_test_seed012
+  - 2026-12-25_bgl_gate_baselines_val_seed012  # pilot period, not a main result
+  - 2026-12-25_hdfs_gate_baselines_test_seed012
 
 hydra:
   run:
