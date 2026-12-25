@@ -1,0 +1,19 @@
+# @package _global_
+# S8-9: keyword, detector-only, detector + filter and routing-only on the HDFS test split.
+# Dataset, parser, split, vocab and model equal deeplog_hdfs, whose runs supply the detectors.
+defaults:
+  - /gate_baselines: default
+  - override /dataset: hdfs
+  - override /parser: drain
+  - override /split: chrono
+  - override /vocab: default
+  - override /model: deeplog
+
+note: gate_baselines_hdfs_test
+
+gate_baselines:
+  period: test
+  source_run: ${paths.runs_dir}/2026-12-10_hdfs_deeplog_chrono_seed{seed}
+  parsed_key: ee3611706cb41188  # full parse, data/parsed/<key>
+  ci_unit: block
+  expected: null
