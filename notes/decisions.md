@@ -541,3 +541,27 @@ Why: User 2026-12-25 agreed in the plan review, before the pilot and any cascade
 ## D-3258 · 2026-12-25 · llm · docs/spec-v0.3.6
 Breakdown of the D-1054 counts, same runs, no new call. 'Only repeat the first half' = the answer equals the first half or its last words. Lines with a new number: BGL 133 = 54 cut + 42 repeats + 37 real attempts; HDFS 200 = 31 + 61 + 108. The 76 and 57 of D-1054 are over all 200 BGL lines. Distinct prompts: 154 BGL, 132 HDFS. 0 of 37 leaves a 95% upper bound of about 8%, above the 5% limit of R7; 0 of 108 about 3%. The bounds treat lines as independent. R7 stays not triggered.
 Why: Recount from completions.jsonl of E-d1f5 and E-279d on 2026-12-25; D-1054 mixes two denominators.
+
+## D-35e6 · 2026-12-25 · evaluation · feat/stage-8-pilot
+Module places: verifiers/new_templates.py (N(S)), verifiers/normalize.py (n(S)), methods/gate_baselines.py (keyword, detector + filter, routing-only), mode pilot in verifiers/runner.py (reads no label), evaluation/pilot.py (the only place where pilot verdicts meet labels), cluster bootstrap and J in evaluation/metrics.py.
+Why: User 2026-12-25 agreed in the plan review of S8-6 to S8-10, before any pilot verdict or S8-9 number was seen.
+
+## D-b897 · 2026-12-25 · evaluation · feat/stage-8-pilot
+S8-7 and S8-9: D_val+ (validation period with its anomalous windows) is never used for fit, early stopping, detection thresholds or the prompt. Its label-stripped windows may be scored by the detector for evaluation. run_pipeline refuses drop_train_anomalies=true with drop_val_anomalies=false; the A2-prime ablation (both false) still runs.
+Why: User 2026-12-25 agreed in the plan review of S8-6 to S8-10, before any pilot verdict or S8-9 number was seen. S8-9 needs detector scores on the validation period, which the words 'no detector reads it' seemed to forbid.
+
+## D-8981 · 2026-12-25 · evaluation · feat/stage-8-pilot
+A bootstrap resample without a normal or without an anomalous window has no J: it is left out of the interval and the number of such resamples is reported. One S8-9 run covers detector seeds 0, 1 and 2, so there is one run per dataset and period. Among groups of equal N(S) of the same size, the one with the earlier first window comes first.
+Why: User 2026-12-25 agreed in the plan review of S8-6 to S8-10, before any pilot verdict or S8-9 number was seen. Reading 0/0 as 0 would pull J down; HDFS content is then loaded and normalized once.
+
+## D-3abc · 2026-12-25 · llm · feat/stage-8-pilot
+n(S): each content line gets four replacements, in order: block id -> <BLK>, IP with optional port -> <IP>, path starting with /, ./ or ../ -> <PATH>, number -> <NUM> (MAC-like address, 0x hex, 8-digit hex, hex of 4+ characters with a digit, digits inside words). Line order is kept, repeats are not collapsed. The regexes live in verifiers/normalize.py and do not change after results are seen.
+Why: User 2026-12-25 agreed in the plan review of S8-6 to S8-10, before any pilot verdict or S8-9 number was seen. Checked on train lines only.
+
+## D-dc39 · 2026-12-25 · scope · feat/stage-8-pilot
+tests/test_llm_runner.py: test_s8_4_unknown_mode_raises uses mode="no_such_mode" instead of mode="pilot". The assertion is unchanged.
+Why: User 2026-12-25 agreed: pilot is a real verify.mode since S8-10, so it can no longer stand for an unknown one.
+
+## D-2740 · 2026-12-25 · scope · feat/stage-8-pilot
+Step 6 files are written while step 5 is still open: configs/experiment/evaluate_bgl_pilot.yaml, scripts/evaluate_pilot.py, src/cascadelad/evaluation/pilot.py, tests/test_pilot_eval.py
+Why: The approved plan runs steps 5 and 6 in parallel; all four files are listed in step 6, and the scope check only allows files up to the first unticked step.
