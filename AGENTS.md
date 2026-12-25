@@ -79,7 +79,7 @@ Unsupervised log anomaly detection on large-scale system logs. Two-gate cascade 
 2. Vocab is built on train only; unseen template ids map to `<UNK>`. Templates come from Drain `fit_on=stream` (online, each line's id fixed when it is read; default) or `fit_on=train` (fit on the train lines the detector sees, frozen; ablation).
 3. Detectors train on normal train sequences only (`split.drop_train_anomalies: true`, default). `false` is the dirty-train ablation: a labeled exception, never the main result.
 4. Model selection (`best.pt`, early stopping) uses val loss on normal sequences. Never F1 or any metric that uses anomaly labels.
-5. Anomaly labels are used only for (a) dropping anomalous sequences from train and val (invariant 3; val is normal-only by default) and (b) test evaluation, run once per run after training. Thresholds and top-g never read val or test labels (`val_percentile` default, `pot`, `flag_rate`) and use the same procedure for every method.
+5. Anomaly labels are used only for (a) dropping anomalous sequences from train and val (invariant 3; val is normal-only by default), (b) test evaluation, run once per run after training, and (c) the BGL validation period with its anomalous windows kept, read only by the pilot's go/no-go and the hypothesis thresholds of spec 4.6, before LLM-only runs on test (D-dd63). Detection thresholds and top-g never read val or test labels (`val_percentile` default, `pot`, `flag_rate`) and use the same procedure for every method.
 6. Verifier retrieval draws only from unlabeled train windows.
 7. Every method is evaluated through `evaluation/` (same metric code, same table format).
 

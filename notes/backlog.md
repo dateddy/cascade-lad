@@ -48,7 +48,7 @@ Dropped in spec v0.3 (D-086d): Thunderbird loader (D-cfbf).
 - [x] After Stage 6: choose the threshold tie rule (and POT usability) from PCA + DeepLog val scores only, one rule for all methods, fixed before Stage 7 test evaluation. Evidence: E-420b PCA val 2 distinct scores, p99 val flag 0.26%, POT n_t=1. (D-a195, superseded by D-f7a6) (26d903b)
 
 ## Small, not blocking (review 2026-11-19)
-- [ ] docs/plan.md S2-5 says the key holds the "split boundary"; the code keys the fit mask (stricter). Reword.
+- [x] docs/plan.md S2-5 says the key holds the "split boundary"; the code keys the fit mask (stricter). Reword. (docs/spec-v0.3.6)
 - [x] Purge drops 85 of 219 val blocks on HDFS_2k; check the purge rate on full HDFS. Full HDFS: val 50.5%, train 11.3% (docs/full_hdfs_prepare.md).
 - [x] Guard: `grouping.mode: fixed` with a `label_granularity: "group"` loader gives meaningless window labels. (6b96587)
 - [x] docs/hdfs_setup_comparison.md "chọn g trên val": file replaced by docs/deeplog_reproduction.md, which states g = 9 and the label-free threshold (D-0a1b).
