@@ -26,8 +26,6 @@
     "lint": "uv run ruff check .",
     "typecheck": null,
     "tests": "uv run pytest -q --cov --cov-report=xml:.agentkit/coverage.xml",
-    "test": "uv run pytest -q",
-    "_test": "kept for the skill vf (skills/verifying-changes/scripts/verify.py reads verify.test only); drop when the skill copy is upgraded",
     "ruff_cmd": "uv run ruff",
     "pytest_cmd": "uv run pytest",
     "diff_cover_cmd": "uv run diff-cover",

@@ -20,3 +20,4 @@ __pycache__/
 
 # graphify knowledge graph output (local)
 graphify-out/
+.agentkit/scripts/__pycache__/

@@ -39,6 +39,8 @@ The complete log before the cleanup is decisions.md at commit b53a4de.
 | D-a195 | D-f7a6 |
 | D-77c2 | D-55cc |
 | D-fcde | D-8b3f |
+| D-be3b | scope reason, feat/stage-8-contamination merged |
+| D-97c0 | scope reason, feat/stage-8-contamination merged |
 
 ## D-7a93 · 2026-11-03 · detector-interface · feat/stage-0-skeleton
 Detector.fit(train: DataFrame, val: DataFrame|None) / score(windows: DataFrame) -> 1-D float ndarray, higher = more anomalous; window columns group_id, event_ids, timestamp; no label read, no thresholding in score
@@ -178,3 +180,11 @@ Why: User 2026-12-22, before any LLM verdict.
 ## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
 R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
 Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.
+
+## D-be3b · 2026-12-25 · scope · feat/stage-8-contamination
+AGENTS.md: changed only by merging main (spec v0.3.5, invariant 5 as set by D-dd63); no edit of this branch's own.
+Why: The scope check reported it during the uncommitted merge of main f0dd51c; reverting would undo a rule in force.
+
+## D-97c0 · 2026-12-25 · scope · feat/stage-8-contamination
+configs/llm/qwen3_5_9b_openrouter.yaml: changed only by merging main (spec v0.3.6, comment that thinking off is confirmed, D-675c); no parameter changed.
+Why: The scope check reported it during the uncommitted merge of main f0dd51c.
