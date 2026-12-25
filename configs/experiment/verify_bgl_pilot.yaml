@@ -1,0 +1,26 @@
+# @package _global_
+# S8-10: the pilot. The verifier runs on every new-template window of the BGL validation period with
+# its anomalous windows kept (D-55cc, D-dd63), with the neutral prompt committed before the run
+# (D-0f41). No label is read here: labels are joined only by the evaluation command, after every
+# verdict is written. Build the dataset first with experiment=prepare_bgl_pilot.
+defaults:
+  - /llm/prompt: v2
+  - /llm/verdict: default
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /llm: qwen3_5_9b_openrouter
+
+note: verify_bgl_pilot
+split:
+  drop_val_anomalies: false  # keep the anomalous validation windows; train stays normal-only
+
+verify:
+  mode: pilot
+  dry_run: true  # true: build and write the prompts, call nothing. A real run sets false.
+  pilot:
+    split: val
+    parsed_key: 32c95664ecf2a847  # full BGL parse, data/parsed/<key>
+    # Windows with a new template, counted without labels. Any other count stops the run.
+    expected: {n_windows: 902, new_id: 842, widened_only: 60}
