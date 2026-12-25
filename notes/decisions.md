@@ -108,10 +108,6 @@ Why: User 2026-11-20: no magic numbers in code.
 Bootstrap CI uses the plain percentile method (2.5/97.5 quantiles of resampled metrics), point estimate from the full test set, no clamping.
 Why: User 2026-11-20: simplest honest method; S4-5 is checked on a fixture.
 
-## D-a7b6 · 2026-11-20 · evaluation · feat/stage-4-evaluation
-recall_at_flag_rate flags k=ceil(rate*n) windows; ties broken by stable sort (earlier row wins), so exactly k are flagged.
-Why: User 2026-11-20: deterministic and keeps S4-4 exact when scores tie (0/1 scores).
-
 ## D-e726 · 2026-11-20 · evaluation · feat/stage-4-evaluation
 Paired bootstrap of the F1 difference between two systems is implemented in Stage 4 (metrics.py), not deferred.
 Why: User 2026-11-20: spec 4.4 needs it for the minimum bar; avoids reopening metrics.py later.
@@ -156,10 +152,6 @@ Why: User 2026-11-21: no new runtime dependency (scipy).
 ## D-d181 · 2026-11-21 · experiments · feat/stage-5-pca
 One Stage-5 ex run evaluates PCA (primary, metrics.json test.*) plus the trivial baselines (baselines.<name>.test.*) in one metric table.
 Why: User 2026-11-21: S5-6 needs exactly one runs.jsonl line and plan wants baselines in the same table.
-
-## D-a195 · 2026-11-24 · evaluation · feat/stage-5-pca
-Threshold tie handling (and whether POT is usable) is decided after Stage 6, from PCA and DeepLog val-score distributions, as one label-free rule for every method; it is fixed before any full-data test evaluation in Stage 7. No full-HDFS run for POT before then.
-Why: User 2026-11-24: E-420b PCA val has 2 distinct scores, p99 flags 0.26% of val and POT gets n_t=1; choosing the rule after seeing test F1 would break invariant 5.
 
 ## D-6db4 · 2026-11-24 · dependencies · feat/stage-6-deeplog
 Add torch from PyPI (uv add torch; CPU wheel on Windows) for DeepLog.
@@ -404,10 +396,6 @@ Why: User 2026-12-22, before any LLM verdict: LLM-only runs once and the cascade
 Smoke test (S8-4): 150 windows of 100 lines from the first 100,000 BGL lines: the 50 with the longest prompts and 100 random ones with a fixed seed. No label is read. More than 3/150 format errors triggers K2. Replaces the 5-window smoke test of spec 6.3 and plan S8-4.
 Why: User 2026-12-22, before any LLM verdict.
 
-## D-77c2 · 2026-12-22 · evaluation · docs/stage-8-decisions
-Replaces only the pilot sample of D-6367 (50 templates, up to K windows each); its schedule and prompt freeze stay. Pilot: 300 distinct test windows. Take <UNK> templates by falling event count, at most the 3 earliest windows of each, and stop at 300. The selection reads no label.
-Why: User 2026-12-22, before any LLM verdict.
-
 ## D-5d8a · 2026-12-22 · evaluation · docs/stage-8-decisions
 K3, replaces the go/no-go rule of D-6367. J = share of FPs cleared - share of TPs lost, against routing-only on the same windows. Go: lower 95% CI bound of J > 0 AND F1 above routing-only. No-go: J <= 0 OR F1 not above routing-only. Otherwise: run LLM-only on the full BGL test split and decide by the same rule.
 Why: User 2026-12-22, before any LLM verdict: on windows with <UNK>, FPs are about 5x TPs (4,101 and 796), so the old rule passes even an LLM that always answers normal.
@@ -467,10 +455,6 @@ Why: User 2026-12-23 agreed to the two test changes before they were made.
 ## D-06dd · 2026-12-23 · llm · feat/stage-8-contamination
 S8-5 sample: 200 lines per dataset drawn at random with seed 0 from the content column, distinct contents, at least 4 words. A line is split by words: the first len//2 words are given, the rest is the target. Match = identical, case included, after collapsing whitespace; an echoed first half is removed first. One call per line, no reminder; invalid JSON or a blank answer is a non-match and is counted.
 Why: User 2026-12-23, before any call: of 200 plain random BGL lines, 28 repeat another one and 92 have fewer than 4 words, too short to split. No label is read.
-
-## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
-R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
-Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.
 
 ## D-8b3f · 2026-12-23 · llm · feat/stage-8-contamination
 R7 trigger (spec section 8): exact-match rate of at least 5%, judged per dataset, on the sampled lines whose second half holds a number that is not in the first half (a word with a digit in it, punctuation aside). The rate over all lines is reported next to it. Prompt c1 (configs/contamination/default.yaml) is final.
@@ -537,3 +521,23 @@ Why: User 2026-12-24 agreed in the spec review, before the pilot and any cascade
 ## D-8f35 · 2026-12-24 · evaluation · docs/spec-v0.3.5
 Evidence precision and Hit@k are reported next to a trivial explainer: cite the first new-template line, or all of them.
 Why: User 2026-12-24 agreed in the spec review, before the pilot and any cascade run. On BGL it already reaches a Hit@1 of about 0.60.
+
+## D-3d01 · 2026-12-25 · cascade · docs/spec-v0.3.6
+Registry, completes D-b2fe: an uncertain verdict also counts once per normalized window, as for K and A. U = 3 means 3 uncertain verdicts on 3 different normalized windows.
+Why: User 2026-12-25 agreed in the plan review, before the pilot and any cascade run. A repeated window only returns the cached verdict, so counting it again adds no evidence.
+
+## D-b90a · 2026-12-25 · data · docs/spec-v0.3.6
+The 70 / 10 / 20 chronological split is final. Closes Q3.
+Why: User 2026-12-25 agreed in the plan review, before the pilot and any cascade run. Every main run already uses it.
+
+## D-0d1d · 2026-12-25 · evaluation · docs/spec-v0.3.6
+The 95% agreement threshold of R8 is dropped. Label agreement between the 3 runs of D-205e is always reported, with the F1 range; no value triggers a fallback. Closes the rest of Q10.
+Why: User 2026-12-25 agreed in the plan review, before the pilot and any cascade run. The three runs already put the variation into every cascade row.
+
+## D-fc18 · 2026-12-25 · data · docs/spec-v0.3.6
+S8-6 takes each line's Drain id and template text from data/parsed/ by line_pos (its row number there). The new-template code lives in src/cascadelad/verifiers/, not src/cascadelad/data/.
+Why: User 2026-12-25 agreed in the plan review, before the pilot and any cascade run. The processed windows hold no Drain id or text, and an edit under src/cascadelad/data/ changes every parsed and processed key (D-6c03, D-424f).
+
+## D-3258 · 2026-12-25 · llm · docs/spec-v0.3.6
+Breakdown of the D-1054 counts, same runs, no new call. 'Only repeat the first half' = the answer equals the first half or its last words. Lines with a new number: BGL 133 = 54 cut + 42 repeats + 37 real attempts; HDFS 200 = 31 + 61 + 108. The 76 and 57 of D-1054 are over all 200 BGL lines. Distinct prompts: 154 BGL, 132 HDFS. 0 of 37 leaves a 95% upper bound of about 8%, above the 5% limit of R7; 0 of 108 about 3%. The bounds treat lines as independent. R7 stays not triggered.
+Why: Recount from completions.jsonl of E-d1f5 and E-279d on 2026-12-25; D-1054 mixes two denominators.

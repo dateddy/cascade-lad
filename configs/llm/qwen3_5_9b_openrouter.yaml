@@ -20,7 +20,7 @@ extra_body:
     allow_fallbacks: false
     require_parameters: true
     quantizations: [bf16]
-  # Thinking off (D-1e64, D-c479); to be confirmed at S8-4.
+  # Thinking off (D-1e64, D-c479); confirmed at S8-4: 0 reasoning tokens (D-675c).
   reasoning:
     enabled: false
 timeout_s: 60

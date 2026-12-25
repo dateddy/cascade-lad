@@ -35,6 +35,10 @@ The complete log before the cleanup is decisions.md at commit b53a4de.
 | D-eb1d | scope reason, fix/stage-3-protocol merged |
 | D-6db5 | scope reason, fix/stage-3-protocol merged |
 | D-0037 | scope reason, fix/stage-3-protocol merged |
+| D-a7b6 | D-09bd |
+| D-a195 | D-f7a6 |
+| D-77c2 | D-55cc |
+| D-fcde | D-8b3f |
 
 ## D-7a93 · 2026-11-03 · detector-interface · feat/stage-0-skeleton
 Detector.fit(train: DataFrame, val: DataFrame|None) / score(windows: DataFrame) -> 1-D float ndarray, higher = more anomalous; window columns group_id, event_ids, timestamp; no label read, no thresholding in score
@@ -158,3 +162,19 @@ Why: User 2026-11-19 asked to implement D-346d; plan.md still said default 10000
 ## D-0037 · 2026-11-19 · scope · fix/stage-3-protocol
 docs/hdfs_setup_comparison.md: data-scope bullet updated for max_lines null default and prepare_hdfs_dev (D-346d, commit 0695b41)
 Why: User 2026-11-19 asked to implement D-346d; the note told readers to set null in hdfs.yaml, now the default.
+
+## D-a7b6 · 2026-11-20 · evaluation · feat/stage-4-evaluation
+recall_at_flag_rate flags k=ceil(rate*n) windows; ties broken by stable sort (earlier row wins), so exactly k are flagged.
+Why: User 2026-11-20: deterministic and keeps S4-4 exact when scores tie (0/1 scores).
+
+## D-a195 · 2026-11-24 · evaluation · feat/stage-5-pca
+Threshold tie handling (and whether POT is usable) is decided after Stage 6, from PCA and DeepLog val-score distributions, as one label-free rule for every method; it is fixed before any full-data test evaluation in Stage 7. No full-HDFS run for POT before then.
+Why: User 2026-11-24: E-420b PCA val has 2 distinct scores, p99 flags 0.26% of val and POT gets n_t=1; choosing the rule after seeing test F1 would break invariant 5.
+
+## D-77c2 · 2026-12-22 · evaluation · docs/stage-8-decisions
+Replaces only the pilot sample of D-6367 (50 templates, up to K windows each); its schedule and prompt freeze stay. Pilot: 300 distinct test windows. Take <UNK> templates by falling event count, at most the 3 earliest windows of each, and stop at 300. The selection reads no label.
+Why: User 2026-12-22, before any LLM verdict.
+
+## D-fcde · 2026-12-23 · llm · feat/stage-8-contamination
+R7 trigger (spec section 8): exact-match rate of at least 5% on the sampled lines whose second half holds a digit, judged per dataset. The rate over all lines is reported next to it.
+Why: User 2026-12-23, before any call: numbers and identifiers are hard to guess without having seen the data, while fixed template text is easy to guess.
