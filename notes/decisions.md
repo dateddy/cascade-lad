@@ -573,3 +573,31 @@ Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before t
 ## D-bb50 · 2026-12-25 · scope · feat/stage-8-pilot
 Merged from feat/gate-baseline-tables, outside the Stage 8 plan: configs/aggregate.yaml, results/tables/bgl.md, results/tables/hdfs.md, src/cascadelad/evaluation/aggregate.py, tests/test_aggregate.py, tests/test_aggregate_config.py, tests/test_aggregate_script.py
 Why: User 2026-12-25 approved the separate plan for the S8-9 result tables and asked to merge that branch into feat/stage-8-pilot (2617580).
+
+## D-2124 · 2026-12-25 · cascade · feat/stage-9-cascade
+A gate-1 flagged window without a stored verdict keeps its alert, as in routing-only (on_missing_gate1: keep_flag). It is counted as unverified and as a call the cascade needs, without tokens. A missing verdict at gate 2 is always an error.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. No new LLM call; 39/39/38 windows per detector seed on the validation period, 78 distinct, the same in both systems.
+
+## D-86eb · 2026-12-25 · llm · feat/stage-9-cascade
+The verifier runner may send calls in parallel: verify.max_workers, default 1, 8 for LLM-only on BGL test. Records stay in window order. The run index of D-205e enters the cache key only from run 2 on and is never sent to the provider.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. The pilot sent 750 calls in about 38 minutes, so 9,497 windows one by one would take about 8 hours.
+
+## D-225d · 2026-12-25 · cascade · feat/stage-9-cascade
+Stage 9 module places: verifiers/registry.py, verifiers/judgements.py (verdict to cited lines), methods/cascade.py (pure rules: routing, gate 1, replay), methods/llm_only.py, methods/cascade_run.py (loads data and writes files, no label), evaluation/cascade_eval.py (the only place where cascade decisions meet labels), scripts/replay_cascade.py, scripts/evaluate_cascade.py.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. cascade.py stays small enough to review line by line; same label boundary as the pilot.
+
+## D-4e6e · 2026-12-25 · cascade · feat/stage-9-cascade
+Gate-2 cache with several new templates: a window hits when any open e in N(S) has (e, n(S)) stored; the verdict judged first is used, and it is stored under every open e. Windows with the same n(S) and different text share the first verdict; those whose own verdict differs are counted.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. The verdict is about the whole window. No effect on the pilot: windows of equal n(S) have equal N(S) there.
+
+## D-bc51 · 2026-12-25 · cascade · feat/stage-9-cascade
+A cached verdict keeps its citations as line offsets in the window, not as prompt line numbers. Gate 1 and gate 2 have separate caches. A format error is not cached.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. On the pilot 2 groups of equal n(S) collapse repeated lines differently, so prompt line numbers do not align.
+
+## D-6e33 · 2026-12-25 · scope · feat/stage-9-cascade
+Step 4 files are written while step 3 is open: src/cascadelad/methods/cascade.py, src/cascadelad/methods/llm_only.py, tests/test_cascade.py, tests/test_llm_only.py
+Why: The approved Stage 9 plan runs these steps in parallel; every file is listed in its step, and the scope check only allows files up to the first unticked step.
+
+## D-89a6 · 2026-12-25 · scope · feat/stage-9-cascade
+Step 6 files are written while step 5 is open: src/cascadelad/evaluation/cascade_eval.py, scripts/evaluate_cascade.py, configs/experiment/evaluate_replay_bgl_val.yaml, tests/test_cascade_eval.py
+Why: The approved Stage 9 plan runs these steps in parallel; every file is listed in its step, and the scope check only allows files up to the first unticked step.
