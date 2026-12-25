@@ -565,3 +565,7 @@ Why: User 2026-12-25 agreed: pilot is a real verify.mode since S8-10, so it can 
 ## D-2740 · 2026-12-25 · scope · feat/stage-8-pilot
 Step 6 files are written while step 5 is still open: configs/experiment/evaluate_bgl_pilot.yaml, scripts/evaluate_pilot.py, src/cascadelad/evaluation/pilot.py, tests/test_pilot_eval.py
 Why: The approved plan runs steps 5 and 6 in parallel; all four files are listed in step 6, and the scope check only allows files up to the first unticked step.
+
+## D-30a9 · 2026-12-25 · evaluation · feat/stage-8-pilot
+K3 is go (E-7db6, E-313c): J = 0.0166, 95% CI by day [0.0006, 0.0767] on the 902 pilot windows. Caveats: 896 of 902 verdicts are anomalous, so R1 has occurred (5 of 275 false positives cleared, 1 of 627 true positives lost); the lower bound is within bootstrap noise of 0 (not above 0 for 9 of 20 seeds) and below 0 without the largest N(S) group; F1 is 0.0228 below the keyword rule, CI [0.0032, 0.0495].
+Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before the result and is applied as written; weak evidence.
