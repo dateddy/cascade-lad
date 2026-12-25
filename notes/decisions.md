@@ -569,3 +569,7 @@ Why: The approved plan runs steps 5 and 6 in parallel; all four files are listed
 ## D-30a9 · 2026-12-25 · evaluation · feat/stage-8-pilot
 K3 is go (E-7db6, E-313c): J = 0.0166, 95% CI by day [0.0006, 0.0767] on the 902 pilot windows. Caveats: 896 of 902 verdicts are anomalous, so R1 has occurred (5 of 275 false positives cleared, 1 of 627 true positives lost); the lower bound is within bootstrap noise of 0 (not above 0 for 9 of 20 seeds) and below 0 without the largest N(S) group; F1 is 0.0228 below the keyword rule, CI [0.0032, 0.0495].
 Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before the result and is applied as written; weak evidence.
+
+## D-bb50 · 2026-12-25 · scope · feat/stage-8-pilot
+Merged from feat/gate-baseline-tables, outside the Stage 8 plan: configs/aggregate.yaml, results/tables/bgl.md, results/tables/hdfs.md, src/cascadelad/evaluation/aggregate.py, tests/test_aggregate.py, tests/test_aggregate_config.py, tests/test_aggregate_script.py
+Why: User 2026-12-25 approved the separate plan for the S8-9 result tables and asked to merge that branch into feat/stage-8-pilot (2617580).
