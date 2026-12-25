@@ -1,7 +1,8 @@
 """Detection metrics shared by every method (PCA, DeepLog, LLM-only, cascade).
 
 All functions take plain 1-D arrays and never see anything but labels and predictions/scores:
-thresholds are chosen elsewhere, without labels. Any ratio with a zero denominator is 0.0.
+thresholds are chosen elsewhere, without labels. Any ratio with a zero denominator is 0.0, except
+in Youden's J, which is nan when a class is missing (D-8981).
 """
 
 import numpy as np
@@ -55,6 +56,25 @@ def classification_metrics(y_true, y_pred) -> dict[str, float | int]:
         "mcc": _ratio(float(tp) * tn - float(fp) * fn, denom),
         "flag_rate": _ratio(tp + fp, n),
     }
+
+
+def youden_j(y_true, y_pred) -> float:
+    """Youden's J = recall + specificity - 1.
+
+    nan when there is no anomalous or no normal window (D-8981).
+    """
+    c = confusion(y_true, y_pred)
+    return float(_metric_from_counts("j", c["tp"], c["fp"], c["fn"], c["tn"]))
+
+
+def calendar_days(timestamps) -> np.ndarray:
+    """Calendar day (datetime64[D]) of each window's first-line timestamp (D-76fa)."""
+    stamps = np.asarray(timestamps)
+    if not np.issubdtype(stamps.dtype, np.datetime64):
+        raise ValueError(f"timestamps must be datetime64, got {stamps.dtype}")
+    if np.isnat(stamps).any():
+        raise ValueError("timestamps must not contain NaT")
+    return stamps.astype("datetime64[D]")
 
 
 def _check_scores(y_true, scores) -> tuple[np.ndarray, np.ndarray]:
@@ -127,7 +147,7 @@ def recall_at_flag_rate(y_true, scores, rate: float) -> float:
 
 # Memory bound for one chunk of resample indices (rows x n), not a research parameter.
 _MAX_INDEX_CELLS = 10_000_000
-_BOOTSTRAP_METRICS = ("precision", "recall", "f1", "specificity", "mcc")
+_BOOTSTRAP_METRICS = ("precision", "recall", "f1", "specificity", "mcc", "j")
 
 
 def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
@@ -135,7 +155,7 @@ def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
 
 
 def _metric_from_counts(name: str, tp, fp, fn, tn) -> np.ndarray:
-    """Vectorized twin of classification_metrics for many resamples; 0/0 gives 0.0."""
+    """Vectorized twin of classification_metrics for many resamples; 0/0 is 0.0, J is nan."""
     tp, fp, fn, tn = (np.asarray(x, dtype=float) for x in (tp, fp, fn, tn))
     precision = _safe_div(tp, tp + fp)
     recall = _safe_div(tp, tp + fn)
@@ -147,6 +167,9 @@ def _metric_from_counts(name: str, tp, fp, fn, tn) -> np.ndarray:
         return _safe_div(2 * precision * recall, precision + recall)
     if name == "specificity":
         return _safe_div(tn, tn + fp)
+    if name == "j":
+        undefined = ((tp + fn) == 0) | ((tn + fp) == 0)
+        return np.where(undefined, np.nan, recall + _safe_div(tn, tn + fp) - 1.0)
     if name == "mcc":
         return _safe_div(tp * tn - fp * fn, np.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn)))
     raise ValueError(f"unknown metric {name!r}; choose from {_BOOTSTRAP_METRICS}")
@@ -186,22 +209,58 @@ def _block_indices(rng: np.random.Generator, n: int, block_length: int, rows: in
     return idx.reshape(rows, n_blocks * block_length)[:, :n]
 
 
+def _cluster_ids(clusters, n: int, block_length: int | None) -> np.ndarray:
+    """Cluster number of each window, clusters numbered 0..G-1 by first appearance."""
+    if block_length is not None:
+        raise ValueError(f"block_length must be None with clusters, got {block_length}")
+    labels = np.asarray(clusters)
+    if labels.shape != (n,):
+        raise ValueError(f"clusters must be 1-D with {n} labels, got shape {labels.shape}")
+    _, first, inverse = np.unique(labels, return_index=True, return_inverse=True)
+    rank = np.empty(first.size, dtype=np.int64)
+    rank[np.argsort(first)] = np.arange(first.size)
+    return rank[inverse]
+
+
 def _resampled_counts(
-    t: np.ndarray, preds: list[np.ndarray], n_resamples: int, seed: int, block_length: int
+    t: np.ndarray,
+    preds: list[np.ndarray],
+    n_resamples: int,
+    seed: int,
+    block_length: int | None,
+    clusters=None,
 ):
     """Per prediction vector, a (4, n_resamples) array of tp, fp, fn, tn on bootstrap resamples.
 
-    Rows are taken in their stored (chronological) order and resampled in circular blocks.
-    One index matrix is drawn per chunk and applied to every prediction vector, so systems
-    compared in a paired bootstrap see exactly the same resampled windows.
+    Without `clusters`, rows are taken in their stored (chronological) order and resampled in
+    circular blocks. With `clusters`, each resample draws G whole clusters out of G (D-76fa).
+    One draw is made per chunk and applied to every prediction vector, so systems compared in
+    a paired bootstrap see exactly the same resampled windows.
     """
     rng = np.random.default_rng(seed)
     n = t.size
-    chunk = max(1, _MAX_INDEX_CELLS // (n + block_length))  # resamples per index matrix
+    if clusters is None:
+        length = resolve_block_length(n, block_length)
+        chunk = max(1, _MAX_INDEX_CELLS // (n + length))  # resamples per index matrix
+    else:
+        ids = _cluster_ids(clusters, n, block_length)
+        g = int(ids.max()) + 1
+        chunk = max(1, _MAX_INDEX_CELLS // (g + 1))
+        per_cluster = []  # (4, g) tp, fp, fn, tn of each cluster, per prediction vector
+        for p in preds:
+            cells = ((t == 1) & (p == 1), (t == 0) & (p == 1),
+                     (t == 1) & (p == 0), (t == 0) & (p == 0))  # fmt: skip
+            per_cluster.append(np.stack([np.bincount(ids[c], minlength=g) for c in cells]))
     out = [np.empty((4, n_resamples)) for _ in preds]
     for start in range(0, n_resamples, chunk):
         stop = min(start + chunk, n_resamples)
-        idx = _block_indices(rng, n, block_length, stop - start)
+        if clusters is not None:
+            draws = rng.integers(0, g, size=(stop - start, g))
+            for counts, per in zip(out, per_cluster, strict=True):
+                for row in range(4):
+                    counts[row, start:stop] = per[row][draws].sum(axis=1)
+            continue
+        idx = _block_indices(rng, n, length, stop - start)
         tb = t[idx] == 1
         for counts, p in zip(out, preds, strict=True):
             pb = p[idx] == 1
@@ -213,6 +272,9 @@ def _resampled_counts(
 
 
 def _percentile_interval(values: np.ndarray, ci_level: float) -> tuple[float, float]:
+    values = values[~np.isnan(values)]  # only J has nan: resamples missing a class (D-8981)
+    if values.size == 0:
+        return float("nan"), float("nan")
     alpha = 1.0 - ci_level
     lower, upper = np.percentile(values, [100 * alpha / 2, 100 * (1 - alpha / 2)])
     return float(lower), float(upper)
@@ -226,21 +288,24 @@ def bootstrap_ci(
     seed: int,
     ci_level: float,
     block_length: int | None,
+    clusters=None,
 ) -> dict[str, tuple[float, float, float]]:
     """Percentile circular block bootstrap CI (D-bd43, D-b6c5): name -> (point, lower, upper).
 
     Test windows, in stored chronological order, are resampled n_resamples times in circular
     blocks of `block_length` rows (None = ceil(n ** (1/3)), 1 = iid). The point estimate is
     computed on the full data and the interval is not clamped to contain it.
+
+    With `clusters` (one label per window, `block_length` None) whole clusters are resampled
+    instead (D-76fa). Resamples where "j" is undefined are left out of its interval (D-8981).
     """
     _check_bootstrap_args(n_resamples, ci_level, metrics)
     t = _as_binary("y_true", y_true)
     p = _as_binary("y_pred", y_pred)
     if t.shape != p.shape:
         raise ValueError(f"length mismatch: y_true {t.shape} vs y_pred {p.shape}")
-    point = classification_metrics(t, p)
-    length = resolve_block_length(t.size, block_length)
-    (counts,) = _resampled_counts(t, [p], n_resamples, seed, length)
+    point = {**classification_metrics(t, p), "j": youden_j(t, p)}
+    (counts,) = _resampled_counts(t, [p], n_resamples, seed, block_length, clusters)
     out = {}
     for name in metrics:
         lower, upper = _percentile_interval(_metric_from_counts(name, *counts), ci_level)
@@ -257,10 +322,12 @@ def paired_bootstrap_diff(
     seed: int,
     ci_level: float,
     block_length: int | None,
+    clusters=None,
 ) -> tuple[float, float, float]:
-    """Paired circular block bootstrap of metric(a) - metric(b) (D-e726, D-b6c5).
+    """Paired bootstrap of metric(a) - metric(b) (D-e726, D-b6c5, D-76fa).
 
-    Both systems are scored on the same resampled windows; `block_length` as in bootstrap_ci.
+    Both systems are scored on the same resampled windows; `block_length` and `clusters` as in
+    bootstrap_ci.
 
     Returns (point, lower, upper). A difference counts as real when the interval excludes 0.
     """
@@ -270,9 +337,22 @@ def paired_bootstrap_diff(
     b = _as_binary("y_pred_b", y_pred_b)
     if not t.shape == a.shape == b.shape:
         raise ValueError(f"length mismatch: {t.shape}, {a.shape}, {b.shape}")
-    point = classification_metrics(t, a)[metric] - classification_metrics(t, b)[metric]
-    length = resolve_block_length(t.size, block_length)
-    counts_a, counts_b = _resampled_counts(t, [a, b], n_resamples, seed, length)
+    if metric == "j":
+        point = youden_j(t, a) - youden_j(t, b)
+    else:
+        point = classification_metrics(t, a)[metric] - classification_metrics(t, b)[metric]
+    counts_a, counts_b = _resampled_counts(t, [a, b], n_resamples, seed, block_length, clusters)
     diffs = _metric_from_counts(metric, *counts_a) - _metric_from_counts(metric, *counts_b)
     lower, upper = _percentile_interval(diffs, ci_level)
     return float(point), lower, upper
+
+
+def undefined_j_resamples(
+    y_true, n_resamples: int, seed: int, block_length: int | None, clusters=None
+) -> int:
+    """How many resamples have no J, on the same draws as bootstrap_ci with these arguments."""
+    if n_resamples < 1:
+        raise ValueError(f"n_resamples must be >= 1, got {n_resamples}")
+    t = _as_binary("y_true", y_true)
+    (counts,) = _resampled_counts(t, [t], n_resamples, seed, block_length, clusters)
+    return int(np.isnan(_metric_from_counts("j", *counts)).sum())

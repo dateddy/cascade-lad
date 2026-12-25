@@ -229,3 +229,36 @@ def test_reported_table_missing_metric_dash():
 
 def test_reported_table_empty():
     assert format_reported_table([], dataset="hdfs", decimals=4) == ""
+
+
+def _day_and_block_runs() -> tuple[dict, dict]:
+    """S8-8 / D-76fa: the same predictions evaluated by calendar day and by block."""
+    y_true = np.tile([1, 0, 0, 1, 0, 0], 5)
+    y_pred = np.tile([1, 0, 1, 0, 0, 0], 5)
+    boot = {**BOOT, "ci_metrics": ("f1", "j")}
+    days = np.repeat(np.arange(3), 10)
+    day = evaluate(y_true, y_pred, None, flag_rates=[], **boot, clusters=days)
+    block = evaluate(y_true, y_pred, None, flag_rates=[], **boot)
+    return day, block
+
+
+def test_s8_8_ci_table_names_unit():
+    day, block = _day_and_block_runs()
+    assert (day["ci_unit"], day["ci_n_clusters"]) == ("day", 3)
+    assert "ci_block_length" not in day
+    assert "ci_unit" not in block and "ci_n_clusters" not in block
+    assert day["j"] == block["j"] == pytest.approx(0.5 + 0.75 - 1)
+    lines = format_ci_table({"m": [day]}, **{**CI_KW, "seeds": [0]}).splitlines()
+    assert lines[0].endswith("| ci: 95% cluster bootstrap by calendar day")
+    assert lines[2] == "| method | seed | F1 | F1 CI | J | J CI | days |"
+    assert lines[4].startswith("| m | - |") and lines[4].endswith("| 3 |")
+    assert "| 0.2500 |" in lines[4]
+    lines = format_ci_table({"m": [block]}, **{**CI_KW, "seeds": [0]}).splitlines()
+    assert lines[0].endswith("| ci: 95% circular block bootstrap")
+    assert lines[2].endswith("| J CI | L |")
+
+
+def test_s8_8_ci_table_rejects_mixed_units():
+    day, block = _day_and_block_runs()
+    with pytest.raises(ValueError, match="mixes"):
+        format_ci_table({"a": [day], "b": [block]}, **{**CI_KW, "seeds": [0]})
