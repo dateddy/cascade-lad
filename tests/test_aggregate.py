@@ -466,3 +466,131 @@ def test_ci_level_mismatch_fails(tmp_path):
     with pytest.raises(AggregationError) as excinfo:
         aggregate(agg_cfg(tmp_path, methods))
     assert "ci_level" in errors_of(excinfo)
+
+
+GATE_METHODS = ("detector_only", "detector_filter", "routing_only")
+
+
+def gate_row(f1: float, **overrides) -> dict:
+    """One S8-9 row: day-cluster intervals and, without a score, nan score metrics (as saved)."""
+    row_ = {**metric_dict(f1), "ci_unit": "day", "ci_n_clusters": 61, "flagged": {"j": 0.1}}
+    del row_["ci_block_length"]
+    nan = float("nan")
+    return {**row_, "au_pr": nan, "recall_at_10": nan, "recall_at_20": nan, **overrides}
+
+
+def make_gate_run(
+    runs_dir: Path,
+    name: str,
+    *,
+    period: str = "test",
+    dataset: str = "hdfs",
+    seeds: tuple[int, ...] = (0, 1, 2),
+    state: str = "clean",
+) -> Path:
+    run = runs_dir / name
+    run.mkdir(parents=True)
+    cfg = {
+        "run_name": name,
+        "dataset": {"name": dataset},
+        "split": {"name": "chrono"},
+        "threshold": {"method": "val_percentile", "percentile": 99},
+        "evaluation": {"bootstrap": {"ci_level": 0.95}},
+    }
+    OmegaConf.save(OmegaConf.create(cfg), run / "config.yaml")
+    rows = {"keyword": {"all": gate_row(0.61)}}
+    for method in GATE_METHODS:
+        rows[method] = {f"seed{k}": gate_row(0.1 * (k + 1)) for k in seeds}
+    metrics = {"period": period, "dataset": dataset, "seeds": list(seeds),
+               "data": {"max_lines": None}, "rows": rows}  # fmt: skip
+    (run / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    (run / "git_commit.txt").write_text(f"abc123 {state}\n", encoding="utf-8")
+    return run
+
+
+def write_gate_tables(tmp_path, names: list[str]) -> str:
+    cfg = agg_cfg(tmp_path, load_three(tmp_path / "runs"))
+    aggregate({**cfg, "gate_runs": names})
+    return (tmp_path / "out" / "hdfs.md").read_text(encoding="utf-8")
+
+
+def gate_errors(tmp_path, names: list[str]) -> str:
+    """The errors of a failing aggregate(), which must not have written anything."""
+    with pytest.raises(AggregationError) as excinfo:
+        write_gate_tables(tmp_path, names)
+    assert not (tmp_path / "out").exists()
+    return errors_of(excinfo)
+
+
+def test_gate_run_tables_written(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_test")
+    text = write_gate_tables(tmp_path, ["gate_test"])
+    part = text[text.index("## baselines without an LLM (S8-9): chrono, test") :]
+    assert "dataset: hdfs | split: chrono (test) | seeds: 0,1,2 | threshold: val_percentile" in part
+    assert "keyword: rule" in part
+    for method in GATE_METHODS:  # method, P, R, F1
+        assert row(part, method)[1:4] == ["0.6000 ± 0.0000", "0.7000 ± 0.0000", "0.2000 ± 0.1000"]
+    assert "ci: 95% cluster bootstrap by calendar day" in part
+    assert "| routing_only | 2 | 0.3000 | [0.2500, 0.3500] |" in part
+
+
+def test_gate_run_keyword_single_value(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_test")
+    text = write_gate_tables(tmp_path, ["gate_test"])
+    assert row(text, "keyword")[1:4] == ["0.6000", "0.7000", "0.6100"]
+    assert "| keyword | - | 0.6100 |" in text
+
+
+def test_gate_run_validation_marked_pilot(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_test")
+    make_gate_run(tmp_path / "runs", "gate_val", period="validation")
+    text = write_gate_tables(tmp_path, ["gate_test", "gate_val"])
+    start = text.index("## baselines without an LLM (S8-9): chrono, validation")
+    assert "not a main result" not in text[:start]
+    assert "Pilot period (D_val+), not a main result." in text[start:]
+    assert "split: chrono (validation)" in text[start:]
+
+
+def test_gate_run_missing_fails(tmp_path):
+    assert "no_such_run" in gate_errors(tmp_path, ["no_such_run"])
+
+
+def test_gate_run_dirty_fails(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_test", state="dirty")
+    errors = gate_errors(tmp_path, ["gate_test"])
+    assert "gate_test" in errors and "not clean" in errors
+
+
+def test_gate_run_two_seeds_fails(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_test", seeds=(0, 1))
+    assert "2 seed(s) [0, 1], need at least 3" in gate_errors(tmp_path, ["gate_test"])
+
+
+def test_gate_run_method_lacks_seed_fails(tmp_path):
+    run = make_gate_run(tmp_path / "runs", "gate_test")
+    metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
+    del metrics["rows"]["routing_only"]["seed1"]
+    (run / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    errors = gate_errors(tmp_path, ["gate_test"])
+    assert "routing_only" in errors and "seed1" in errors
+
+
+def test_gate_run_duplicate_period_fails(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_a")
+    make_gate_run(tmp_path / "runs", "gate_b")
+    errors = gate_errors(tmp_path, ["gate_a", "gate_b"])
+    assert "gate_a" in errors and "gate_b" in errors
+
+
+def test_gate_run_unknown_dataset_fails(tmp_path):
+    make_gate_run(tmp_path / "runs", "gate_bgl", dataset="bgl")
+    errors = gate_errors(tmp_path, ["gate_bgl"])
+    assert "gate_bgl" in errors and "bgl" in errors
+
+
+def test_no_gate_runs_output_unchanged(tmp_path):
+    cfg = agg_cfg(tmp_path, load_three(tmp_path / "runs"))
+    without_key = aggregate(cfg)[0].read_text(encoding="utf-8")
+    empty = aggregate({**cfg, "gate_runs": []})[0].read_text(encoding="utf-8")
+    assert empty == without_key
+    assert "S8-9" not in empty

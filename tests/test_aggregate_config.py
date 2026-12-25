@@ -40,3 +40,13 @@ def test_reported_files_have_source_and_metrics():
         for entry in cfg.reported:
             assert entry.source and entry.split and entry.method
             assert {"precision", "recall", "f1"} <= set(entry.metrics)
+
+
+def test_aggregate_config_lists_gate_runs():
+    with initialize_config_dir(version_base="1.3", config_dir=str(CONFIGS)):
+        cfg = compose(config_name="aggregate")
+    assert list(cfg.gate_runs) == [  # exact names, no glob (D-133c)
+        "2026-12-25_bgl_gate_baselines_test_seed012",
+        "2026-12-25_bgl_gate_baselines_val_seed012",
+        "2026-12-25_hdfs_gate_baselines_test_seed012",
+    ]
