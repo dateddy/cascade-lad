@@ -1,0 +1,14 @@
+# @package _global_
+# S8-7: pilot dataset D_val+ (D-55cc, D-dd63). The BGL validation period with its anomalous
+# windows kept; train, vocab and test equal prepare_bgl. Its own processed key, never fed to a
+# detector fit or a threshold.
+defaults:
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+split:
+  drop_val_anomalies: false
+
+note: prepare_bgl_pilot
