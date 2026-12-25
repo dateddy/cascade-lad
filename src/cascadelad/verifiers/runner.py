@@ -3,14 +3,18 @@
 `run_windows` takes any list of prompts, so the smoke test, the pilot and LLM-only share it. An
 answer without content is a format error of its window; every other client error stops the run,
 which continues from the cache when it is started again. The pilot (S8-10) takes every window of
-the validation period that has a new template.
+the validation period that has a new template. LLM-only takes every window of a split, or only its
+new-template windows for the repeat runs of D-205e.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping, Sequence
+import threading
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +49,8 @@ from cascadelad.verifiers.windows import (
     select_smoke,
 )
 
-MODES = ("probe", "smoke", "prompt_stats", "pilot")
+MODES = ("probe", "smoke", "prompt_stats", "pilot", "llm_only")
+SELECTIONS = ("all", "new_templates")  # of llm_only
 VERDICTS_FILE = "verdicts.jsonl"
 PROMPTS_FILE = "prompts.jsonl"
 METRICS_FILE = "metrics.json"
@@ -102,33 +107,102 @@ def verify_window(
     }
 
 
+@contextmanager
+def _in_parallel(
+    prompts: Sequence[WindowPrompt],
+    verify: Callable[[WindowPrompt], dict],
+    max_workers: int,
+) -> Iterator[list[Future]]:
+    """One future per window, filled by `max_workers` threads that take the windows in order.
+
+    Taking a window and looking at the stop flag happen under one lock: the windows ever started
+    are a prefix, so every window before a failed one gets a result. After the first failure no
+    window is started; leaving the block waits for the calls in flight.
+    """
+    futures: list[Future] = [Future() for _ in prompts]
+    waiting = iter(zip(prompts, futures, strict=True))
+    lock, stop = threading.Lock(), threading.Event()
+
+    def work() -> None:
+        while True:
+            with lock:
+                item = None if stop.is_set() else next(waiting, None)
+            if item is None:
+                return
+            prompt, future = item
+            try:
+                future.set_result(verify(prompt))
+            except BaseException as err:  # handed to the main thread, which re-raises it
+                stop.set()
+                future.set_exception(err)
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        try:
+            for _ in range(max_workers):
+                pool.submit(work)
+            yield futures
+        finally:
+            stop.set()
+
+
+@contextmanager
+def _results(
+    prompts: Sequence[WindowPrompt],
+    verify: Callable[[WindowPrompt], dict],
+    max_workers: int,
+) -> Iterator[Iterable[Callable[[], dict]]]:
+    """Per window, in order, a function that returns its record or raises its error."""
+    if max_workers == 1:  # one window at a time, started only when the one before is on disk
+        yield (lambda p=p: verify(p) for p in prompts)
+        return
+    with _in_parallel(prompts, verify, max_workers) as futures:
+        yield [future.result for future in futures]
+
+
 def run_windows(
     prompts: Sequence[WindowPrompt],
     client: LLMClient,
     verdict_cfg: Mapping[str, Any],
     run_dir: Path,
     logger: logging.Logger,
+    max_workers: int = 1,
 ) -> list[dict]:
-    """Verify the windows in order; each record is on disk before the next window starts."""
+    """Verify the windows; verdicts.jsonl is in window order and grows as the next one is ready.
+
+    With `max_workers` 1 each record is on disk before the next window starts. On a failure the
+    records before the earliest failed window stay, and its error is raised.
+    """
+    if max_workers < 1:
+        raise ValueError(f"max_workers must be 1 or larger, got {max_workers}")
+
+    def verify(prompt: WindowPrompt) -> dict:
+        return verify_window(prompt, client.complete, verdict_cfg)
+
     records: list[dict] = []
+    failed: tuple[WindowPrompt, Exception] | None = None
     with open(run_dir / VERDICTS_FILE, "w", encoding="utf-8") as f:
-        for prompt in prompts:
-            try:
-                record = verify_window(prompt, client.complete, verdict_cfg)
-            except Exception as err:
-                logger.error(
-                    "stopped at window %s after %d of %d: %s: %s. Finished calls are cached: "
-                    "run again with overwrite=true to continue.",
-                    prompt.window_id,
-                    len(records),
-                    len(prompts),
-                    type(err).__name__,
-                    err,
-                )
-                raise
-            records.append(record)
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-            f.flush()
+        with _results(prompts, verify, max_workers) as results:
+            for prompt, result in zip(prompts, results, strict=True):
+                try:
+                    record = result()
+                except Exception as err:
+                    failed = (prompt, err)
+                    break
+                records.append(record)
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                f.flush()
+    if failed:  # raised here, after the calls in flight have finished
+        prompt, error = failed
+        logger.error(
+            "stopped at window %s after %d of %d: %s: %s. Finished calls are cached: "
+            "run again with overwrite=true to continue.",
+            prompt.window_id,
+            len(records),
+            len(prompts),
+            type(error).__name__,
+            error,
+        )
+        raise error
     return records
 
 
@@ -236,25 +310,39 @@ def _verify(
 ) -> list[dict]:
     """Call the model on the selected windows and write verdicts.jsonl and metrics.json."""
     client = LLMClient(cfg["llm"], logger=logger, **client_args)
-    records = run_windows(selected, client, cfg["llm"]["verdict"], run_dir, logger)
-    metrics = summarize(records, cfg, client.stats)
-    metrics = {**metrics, "n_distinct_prompts": _n_distinct(selected), **extra}
+    max_workers = cfg["verify"].get("max_workers", 1)
+    records = run_windows(selected, client, cfg["llm"]["verdict"], run_dir, logger, max_workers)
+    metrics = {
+        **summarize(records, cfg, client.stats),
+        "n_distinct_prompts": _n_distinct(selected),
+        "max_workers": max_workers,
+        "run_index": cfg["llm"].get("run_index", 1),
+        **extra,
+    }
     _write_metrics(metrics, run_dir, logger)
     return records
 
 
 def _new_template_windows(
-    processed_dir: Path, parsed_dir: Path, split: str
-) -> tuple[pd.DataFrame, list[set[TemplateKey]], dict[str, int]]:
-    """Windows of `split` with a non-empty N(S), in file (chronological) order, and their N(S).
+    processed_dir: Path,
+    parsed_dir: Path,
+    split: str,
+    *,
+    keep_all: bool = False,
+    what: str = "pilot",
+    prepare_run: str = "prepare_bgl_pilot",
+) -> tuple[pd.DataFrame, list[set[TemplateKey]], dict[str, int], int]:
+    """(windows, their N(S), counts of new-template windows, windows of the split).
 
+    The windows are those of `split` with a non-empty N(S), or all of them with `keep_all`, in file
+    (chronological) order. `what` and `prepare_run` only word the missing-dataset error.
     Reads ids and positions only, never a label column. The parsed frame is freed on return,
     before the log content is loaded.
     """
     paths = [processed_dir / name for name in ("vocab.json", "train.parquet", f"{split}.parquet")]
     if not all(p.exists() for p in paths):
         raise FileNotFoundError(
-            f"pilot dataset not found: {processed_dir}. Run experiment=prepare_bgl_pilot first."
+            f"{what} dataset not found: {processed_dir}. Run experiment={prepare_run} first."
         )
     vocab = Vocab.from_json(paths[0])
     columns = [*WINDOW_COLUMNS, "event_ids"]
@@ -264,8 +352,9 @@ def _new_template_windows(
     check_join(windows, parsed, vocab)
     keys = window_keys(windows, parsed, train_templates(vocab, train["line_pos"], parsed))
     new = [{k for k in window if k is not None} for window in keys]
-    keep = [bool(n) for n in new]
-    return windows[keep], [n for n in new if n], count_keys(keys)
+    keep = [keep_all or bool(n) for n in new]
+    selected_new = [n for n, kept in zip(new, keep, strict=True) if kept]
+    return windows[keep], selected_new, count_keys(keys), len(windows)
 
 
 def _write_windows(ids: Sequence[str], new: Sequence[set[TemplateKey]], path: Path) -> None:
@@ -284,7 +373,7 @@ def _run_pilot(
     v, pilot = cfg["verify"], cfg["verify"]["pilot"]
     processed_dir = Path(cfg["paths"]["processed_dir"]) / processed_key(cfg)
     parsed_dir = Path(cfg["parser"]["parsed_dir"]) / pilot["parsed_key"]
-    windows, new, counts = _new_template_windows(processed_dir, parsed_dir, pilot["split"])
+    windows, new, counts, _ = _new_template_windows(processed_dir, parsed_dir, pilot["split"])
     log_section(
         logger,
         "data",
@@ -318,6 +407,66 @@ def _run_pilot(
     _verify(cfg, selected, run_dir, logger, client_args, {"selection": counts})
 
 
+def _run_llm_only(
+    cfg: Mapping, run_dir: Path, logger: logging.Logger, client_args: Mapping[str, Any]
+) -> None:
+    """Every window of a split, or its new-template windows (S9-6, D-205e)."""
+    v, llm_only = cfg["verify"], cfg["verify"]["llm_only"]
+    selection = llm_only["selection"]
+    if selection not in SELECTIONS:
+        raise ValueError(f"unknown llm_only.selection {selection!r}, expected one of {SELECTIONS}")
+    processed_dir = Path(cfg["paths"]["processed_dir"]) / processed_key(cfg)
+    parsed_dir = Path(cfg["parser"]["parsed_dir"]) / llm_only["parsed_key"]
+    windows, new, counts, n_total = _new_template_windows(
+        processed_dir,
+        parsed_dir,
+        llm_only["split"],
+        keep_all=selection == "all",
+        what="llm_only",
+        prepare_run="prepare_bgl",
+    )
+    log_section(
+        logger,
+        "data",
+        {
+            "raw_dir": cfg["dataset"]["raw_dir"],
+            "processed dir": processed_dir,
+            "parsed dir": parsed_dir,
+            "split": llm_only["split"],
+            "selection": selection,
+            "split windows": n_total,
+            "selected windows": len(windows),
+            **counts,
+        },
+    )
+    _log_verifier(cfg, logger)
+    expected = dict(llm_only["expected"])
+    if counts != expected:
+        raise ValueError(f"new-template window counts differ: got {counts}, expected {expected}")
+    if n_total != llm_only["expected_total"]:
+        raise ValueError(
+            f"window count of the split differs: got {n_total}, "
+            f"expected {llm_only['expected_total']}"
+        )
+
+    content = load_content(cfg["dataset"])
+    selected = build_prompts(windows, content, cfg["llm"]["prompt"])
+    _write_windows([p.window_id for p in selected], new, run_dir / WINDOWS_FILE)
+    extra = {"selection": counts, "selection_mode": selection, "n_split_windows": n_total}
+    if v["dry_run"]:
+        _write_prompts(selected, run_dir / PROMPTS_FILE)
+        metrics = {
+            "mode": v["mode"],
+            "dry_run": True,
+            "prompt_version": cfg["llm"]["prompt"]["version"],
+            **extra,
+            "llm_only_chars": _length_summary(selected),
+        }
+        _write_metrics(metrics, run_dir, logger)
+        return
+    _verify(cfg, selected, run_dir, logger, client_args, extra)
+
+
 def run(cfg: Mapping, run_dir: Path, logger: logging.Logger, **client_args: Any) -> None:
     """Run the mode in ``cfg["verify"]``. `client_args` go to `LLMClient` (tests: transport, env).
 
@@ -328,6 +477,9 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger, **client_args: Any)
         raise ValueError(f"unknown verify.mode {v['mode']!r}, expected one of {MODES}")
     if v["mode"] == "pilot":
         _run_pilot(cfg, run_dir, logger, client_args)
+        return
+    if v["mode"] == "llm_only":
+        _run_llm_only(cfg, run_dir, logger, client_args)
         return
     content = load_content(cfg["dataset"])
     slice_prompts = build_prompts(
