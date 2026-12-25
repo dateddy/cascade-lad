@@ -601,3 +601,11 @@ Why: The approved Stage 9 plan runs these steps in parallel; every file is liste
 ## D-89a6 · 2026-12-25 · scope · feat/stage-9-cascade
 Step 6 files are written while step 5 is open: src/cascadelad/evaluation/cascade_eval.py, scripts/evaluate_cascade.py, configs/experiment/evaluate_replay_bgl_val.yaml, tests/test_cascade_eval.py
 Why: The approved Stage 9 plan runs these steps in parallel; every file is listed in its step, and the scope check only allows files up to the first unticked step.
+
+## D-7c42 · 2026-12-25 · evaluation · feat/stage-9-cascade
+Hypothesis thresholds, fixed before any LLM-only run on test: delta-c = 0.34 (Spec_flag at least), delta-r = 0.03 (recall lost at most), k = 10 (LLM-only to cascade, for LLM calls and for input tokens, both), delta-4 = 0.05 (gain in J, A = 3 over A = 1, on new-template windows). Closes Q5.
+Why: User 2026-12-25 agreed. delta-c and delta-r are the keyword rule on validation, rounded (107/314 cleared, 17/627 lost; E-d7a5): the LLM must match a rule that needs no call. k is below the 27 seen in calls (4747/174; E-1628) as test has more new-template windows. delta-4 is a judgment, not derived.
+
+## D-1256 · 2026-12-25 · evaluation · feat/stage-9-cascade
+How H1, H2 and H4 are judged on test: the mean over the 3 replicates is compared with the threshold. For H4 and for the F1 part of H1 (cascade minus keyword rule), the lower bound of the paired 95% interval must also be above 0.
+Why: User 2026-12-25 agreed, with the thresholds. On validation (E-d7a5) the main policy has Spec_flag 0.016, recall lost 0.002, gain in J 0.0145 [0.0026, 0.0582] and F1 0.043 below the keyword rule, so H1 and H4 are expected to fail on test; recorded as a prediction before the test result.
