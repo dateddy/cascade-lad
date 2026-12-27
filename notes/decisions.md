@@ -621,3 +621,11 @@ Why: User 2026-12-27, before any test label met a verdict. Stricter than one int
 ## D-d2ec · 2026-12-27 · evaluation · feat/stage-9-bgl-test
 The rules that judge H1, H2, H4 and the minimum bar, and the agreement between LLM runs, are pure functions in the new module src/cascadelad/evaluation/replicates.py. One replay run per replicate; cascade_eval joins them.
 Why: User 2026-12-27 agreed to the module: short enough to review line by line, while cascade_eval.py already has 912 lines.
+
+## D-6040 · 2026-12-28 · scope · feat/stage-9-bgl-test
+AGENTS.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
+Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan
+
+## D-a051 · 2026-12-28 · scope · feat/stage-9-bgl-test
+CLAUDE.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
+Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan
