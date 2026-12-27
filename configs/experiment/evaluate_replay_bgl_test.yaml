@@ -1,0 +1,30 @@
+# @package _global_
+# S9-8 and S9-9: join the three replicates of the cascade with the labels of the BGL test split,
+# score the baselines of the minimum bar and judge H1, H2 and H4 (spec 4.6). The test labels are
+# opened once, by this run (invariant 5(b), D-c84d). Give the replays on the command line, one for
+# each seed, in the order of the seeds: cascade_eval.replay_runs=[<seed 0>,<seed 1>,<seed 2>]
+defaults:
+  - /gate_baselines: default
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+note: evaluate_replay_bgl_test
+
+gate_baselines:
+  period: test
+  ci_unit: day  # D-76fa
+  ci_metrics: [precision, recall, f1]
+
+cascade_eval:
+  replay_runs: ???  # runs of replay_bgl_test, under paths.runs_dir
+  baseline_run: 2026-12-25_bgl_gate_baselines_test_seed012  # detector-only
+  source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}  # unseen-sequence
+  top_groups: 5    # leave-one-group-out over the largest groups of equal N(S) (D-76fa)
+  hit_k: [1, 3]
+  # F1 of the main policy minus these
+  paired_against: [routing_only, keyword, no_registry, llm_only, detector_only, always_anomaly, unseen_sequence]
+  confirmation_pair: [k3_a3, k3_a1]  # J, first minus second, on new-template windows (H4)
+  minimum_bar: [routing_only, keyword, detector_only, always_anomaly, unseen_sequence]
+  hypotheses: {delta_c: 0.34, delta_r: 0.03, k: 10, delta_4: 0.05}  # D-7c42, fixed before the run

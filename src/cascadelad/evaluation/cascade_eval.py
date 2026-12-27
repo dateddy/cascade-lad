@@ -1,10 +1,16 @@
-"""Join a cascade replay with the validation labels and report it (S9-7, spec 4.2).
+"""Join cascade replays with the labels of their period and report them (S9-7, S9-8, spec 4.2).
 
-The only place where labels meet the cascade. The replay ran without labels; here every check of
+The only place where labels meet the cascade. The replays ran without labels; here every check of
 periods, policies, seeds and window ids happens before the label file is opened. Detection rows
 and stage-2 views come from `score_row` and `flagged_view`, paired differences from
-`evaluation.metrics`; intervals resample calendar days (D-76fa). Labels are those of D_val+
-(invariant 5(c), D-dd63), and every number written here is a validation number.
+`evaluation.metrics`; intervals resample calendar days (D-76fa).
+
+Two periods, two rules for the labels:
+
+- validation: the labels of D_val+ (invariant 5(c), D-dd63), one replay with every detector seed;
+- test: the labels of the test split, opened once (invariant 5(b), D-c84d), one replay for each
+  replicate, detector seed s with LLM run s + 1 (D-205e). It also scores the baselines of the
+  minimum bar and judges the hypotheses (`evaluation.replicates`).
 """
 
 from __future__ import annotations
@@ -13,7 +19,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -22,19 +28,36 @@ import pandas as pd
 from cascadelad.data.prepare import processed_key
 from cascadelad.evaluation.metrics import calendar_days, paired_bootstrap_diff
 from cascadelad.evaluation.pilot import join_labels, largest_groups
+from cascadelad.evaluation.replicates import (
+    HypothesisThresholds,
+    judge_h1,
+    judge_h2,
+    judge_h4,
+    minimum_bar,
+    run_agreement,
+)
 from cascadelad.evaluation.report import NA, format_ci_table, format_table
 from cascadelad.methods.gate_baselines import flagged_view, format_flagged_table, score_row
 from cascadelad.utils.run import log_section
 from cascadelad.verifiers.new_templates import TemplateKey
 from cascadelad.verifiers.registry import State
 
-PERIOD = "validation"
-LABEL_SPLIT = "val"  # val.parquet of D_val+
+VALIDATION, TEST = "validation", "test"
+LABEL_SPLITS = {VALIDATION: "val", TEST: "test"}  # val.parquet of D_val+, test.parquet
+SPLIT_NAMES = {VALIDATION: "validation (D_val+)", TEST: "test"}
 METRICS_FILE = "metrics.json"
 DETAILS_FILE = "details.json"
 ROUTING_ONLY = "routing_only"
 KEYWORD = "keyword"
 CONTROLS = (ROUTING_ONLY, KEYWORD)
+LLM_ONLY = "llm_only"  # LLM run 1, compared with every replicate (spec 4.4)
+DETECTOR_ONLY = "detector_only"
+ALWAYS_ANOMALY = "always_anomaly"
+UNSEEN_SEQUENCE = "unseen_sequence"
+BASELINES = (DETECTOR_ONLY, ALWAYS_ANOMALY, UNSEEN_SEQUENCE)  # test only (spec 4.6)
+SEEDLESS = (KEYWORD, LLM_ONLY, ALWAYS_ANOMALY, UNSEEN_SEQUENCE)  # one detection row
+MAIN_COST = "registry_cache"  # cost cell of the main policy
+SUMMARY_KEYS = ("precision", "recall", "f1", "fp", "fn")  # of the main policy, for the run index
 SENSITIVITY = "sensitivity: uncertain as normal"
 VERDICT_NAMES = ("normal", "anomalous", "uncertain", "none")  # none: format error
 SETTLED = (State.ALLOWED, State.FLAGGED, State.ESCALATED)
@@ -85,18 +108,33 @@ class Labels:
 
 
 def _check_config(cfg: Mapping) -> None:
-    period = cfg["gate_baselines"]["period"]
+    """Which labels this run may read; refused before any file is opened."""
+    period, ce = cfg["gate_baselines"]["period"], cfg["cascade_eval"]
     drop_val = cfg["split"]["drop_val_anomalies"]
-    if period != PERIOD or drop_val is not False:
+    if (period, drop_val) not in ((VALIDATION, False), (TEST, True)):
         raise ValueError(
-            "this stage may read only the labels of the validation period (invariant 5(c), "
-            f"D-dd63): need gate_baselines.period={PERIOD} and split.drop_val_anomalies=false, "
+            "labels may be read for the validation period with its anomalous windows (invariant "
+            f"5(c), D-dd63: gate_baselines.period={VALIDATION}, split.drop_val_anomalies=false) "
+            f"or for the test split (invariant 5(b): period={TEST}, drop_val_anomalies=true), "
             f"got period={period!r}, drop_val_anomalies={drop_val!r}"
         )
     if cfg["gate_baselines"]["ci_unit"] != "day":
         raise ValueError("cascade evaluation resamples calendar days: need ci_unit=day (D-76fa)")
-    if cfg["cascade_eval"]["replay_run"] == "???":
-        raise ValueError("set cascade_eval.replay_run on the command line")
+    if period == VALIDATION:
+        if ce["replay_run"] == "???":
+            raise ValueError("set cascade_eval.replay_run on the command line")
+        return
+    seeds, runs = cfg["gate_baselines"]["seeds"], ce.get("replay_runs")
+    if not isinstance(runs, list) or len(runs) != len(seeds) or len(set(runs)) != len(runs):
+        raise ValueError(
+            f"the test split is evaluated once, over every replicate (D-c84d): "
+            f"cascade_eval.replay_runs needs one run for each seed of {list(seeds)}, got {runs!r}"
+        )
+    if not ce.get("hypotheses"):
+        raise ValueError("the test split needs cascade_eval.hypotheses (D-7c42)")
+    unpaired = [n for n in ce["minimum_bar"] if n not in ce["paired_against"]]
+    if unpaired:
+        raise ValueError(f"cascade_eval.minimum_bar: {unpaired} are not in paired_against")
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -120,19 +158,20 @@ def _examples(ids) -> str:
     return ", ".join(sorted(map(str, ids))[:_N_EXAMPLES])
 
 
-def _check_names(cfg: Mapping, metrics: Mapping) -> None:
+def _check_names(cfg: Mapping, metrics: Mapping, seeds: Sequence[int]) -> None:
     """Period, dataset, seeds and policy names of the replay run."""
-    ce = cfg["cascade_eval"]
-    for key, expected in (("period", PERIOD), ("dataset", cfg["dataset"]["name"])):
+    ce, period = cfg["cascade_eval"], cfg["gate_baselines"]["period"]
+    # not policies of every replay; _check_replicates looks for LLM-only
+    others = CONTROLS if period == VALIDATION else (*CONTROLS, *BASELINES, LLM_ONLY)
+    for key, expected in (("period", period), ("dataset", cfg["dataset"]["name"])):
         if metrics.get(key) != expected:
             raise ValueError(f"replay run has {key}={metrics.get(key)!r}, expected {expected!r}")
-    seeds = list(cfg["gate_baselines"]["seeds"])
-    if list(metrics["seeds"]) != seeds:
+    if list(metrics["seeds"]) != list(seeds):
         raise ValueError(f"replay run has seeds {metrics['seeds']}, expected {seeds}")
     policies = metrics["policies"]
     wanted = {
         "main": [metrics["main"]],
-        "cascade_eval.paired_against": [n for n in ce["paired_against"] if n not in CONTROLS],
+        "cascade_eval.paired_against": [n for n in ce["paired_against"] if n not in others],
         "cascade_eval.confirmation_pair": list(ce["confirmation_pair"]),
     }
     for source, names in wanted.items():
@@ -162,9 +201,9 @@ def _template_key(drain_id, text) -> TemplateKey:
     return (str(drain_id), None if pd.isna(text) else str(text))
 
 
-def _check_replay(cfg: Mapping, replay: Replay) -> Checked:
-    """All consistency checks between the replay files. Reads no label."""
-    _check_names(cfg, replay.metrics)
+def _check_replay(cfg: Mapping, replay: Replay, seeds: Sequence[int]) -> Checked:
+    """All consistency checks between the files of one replay. Reads no label."""
+    _check_names(cfg, replay.metrics, seeds)
     seeds, policies = list(replay.metrics["seeds"]), list(replay.metrics["policies"])
     windows = replay.windows
     ids = windows["group_id"].tolist()
@@ -259,6 +298,60 @@ def _check_replay(cfg: Mapping, replay: Replay) -> Checked:
         judgements=judgements,
         registry=registry,
     )
+
+
+def _shared_windows(replay: Replay) -> pd.DataFrame:
+    """The columns of windows.parquet that do not depend on the detector seed."""
+    windows = replay.windows
+    return windows[[c for c in windows.columns if not c.startswith(f"{ROUTING_ONLY}_seed")]]
+
+
+def _check_replicates(replays: Sequence[Replay], seeds: Sequence[int]) -> None:
+    """The replays are the replicates of one experiment (D-205e). Reads no label."""
+    first = replays[0]
+    own = [n for n in first.metrics["policies"] if n != LLM_ONLY]
+    for seed, r in zip(seeds, replays, strict=True):
+        index = r.metrics.get("llm_run_index", 1)
+        if index != seed + 1:
+            raise ValueError(f"the replay of seed {seed} used LLM run {index}, not {seed + 1}")
+        policies = list(r.metrics["policies"])
+        if (LLM_ONLY in policies) != (index == 1):
+            raise ValueError(f"{LLM_ONLY} belongs to the replay of LLM run 1 only, got {policies}")
+        if [n for n in policies if n != LLM_ONLY] != own:
+            raise ValueError(f"the replay of seed {seed} has other policies: {policies}")
+        if r.metrics["main"] != first.metrics["main"]:
+            raise ValueError(f"the replay of seed {seed} has main {r.metrics['main']!r}")
+        same = _shared_windows(r).equals(_shared_windows(first))
+        if not same or not r.template_lines.equals(first.template_lines):
+            raise ValueError(f"the replay of seed {seed} has other windows or new templates")
+
+
+def _read_baselines(
+    cfg: Mapping, ids: Sequence[str], seeds: Sequence[int]
+) -> dict[str, dict[int, np.ndarray]]:
+    """Stored predictions of the baselines of spec 4.6 that no replay holds. Reads no label."""
+    ce, ids = cfg["cascade_eval"], list(ids)
+    path = Path(cfg["paths"]["runs_dir"]) / ce["baseline_run"] / "predictions.parquet"
+    columns = {seed: f"{DETECTOR_ONLY}_seed{seed}" for seed in seeds}
+    stored = pd.read_parquet(path, columns=["group_id", *columns.values()])
+    if stored["group_id"].tolist() != ids:
+        raise ValueError(f"{path}: window ids differ from the replay")
+    out = {
+        DETECTOR_ONLY: {seed: stored[name].to_numpy() for seed, name in columns.items()},
+        ALWAYS_ANOMALY: {seed: np.ones(len(ids), dtype=np.int8) for seed in seeds},
+        UNSEEN_SEQUENCE: {},
+    }
+    column = f"pred_{UNSEEN_SEQUENCE}"
+    for seed in seeds:
+        path = Path(ce["source_run"].format(seed=seed)) / "scores.parquet"
+        scores = pd.read_parquet(path, columns=["split", "group_id", column])
+        scores = scores[scores["split"] == TEST]
+        if scores["group_id"].tolist() != ids:
+            raise ValueError(f"{path}: window ids differ from the replay")
+        out[UNSEEN_SEQUENCE][seed] = scores[column].to_numpy()
+    if any((p != out[UNSEEN_SEQUENCE][seeds[0]]).any() for p in out[UNSEEN_SEQUENCE].values()):
+        raise ValueError(f"{UNSEEN_SEQUENCE} differs between seeds, but it has none")
+    return out
 
 
 def _deciding(cell: str) -> list[TemplateKey]:
@@ -460,6 +553,38 @@ def _systems(cfg: Mapping, replay: Replay, data: Checked, labels: Labels) -> dic
     return out
 
 
+def _merged_systems(
+    cfg: Mapping,
+    parts: Sequence[tuple[Replay, Checked]],
+    labels: Labels,
+    baselines: Mapping[str, Mapping[int, np.ndarray]],
+) -> dict:
+    """`_systems` of every replay, joined by seed, and the systems that no replay repeats.
+
+    LLM-only stands at every seed with the same predictions, as the keyword rule does: only its
+    view on the routing-only windows depends on the seed.
+    """
+    y, out = labels.window, {}
+    for replay, data in parts:
+        for name, per_seed in _systems(cfg, replay, data, labels).items():
+            out.setdefault(name, {}).update(per_seed)
+    timestamps = parts[0][0].windows["timestamp"].to_numpy()
+    if not baselines:
+        return out
+    seed_1, data_1 = next(iter(parts[0][1].routing)), parts[0][1]  # the replicate of LLM run 1
+    llm_only = data_1.decisions[(LLM_ONLY, seed_1)]["pred"].to_numpy()
+    for _, data in parts:
+        for seed in data.routing:
+            views = _views(cfg, data, y, llm_only, seed, timestamps)
+            out[LLM_ONLY][f"seed{seed}"] = {**out[LLM_ONLY][f"seed{seed_1}"], **views}
+            for name, preds in baselines.items():
+                out.setdefault(name, {})[f"seed{seed}"] = {
+                    "detection": score_row(cfg, y, preds[seed], None, timestamps),
+                    **_views(cfg, data, y, preds[seed], seed, timestamps),
+                }
+    return out
+
+
 # ---- registry, groups, pairs ----------------------------------------------------------------
 
 
@@ -548,6 +673,83 @@ def _paired(cfg: Mapping, y, preds_a: Mapping, preds_b: Mapping, metric: str, da
     return {"diff": float(np.mean([v["diff"] for v in out.values()])), **out}
 
 
+# ---- replicates -----------------------------------------------------------------------------
+
+
+def _merged_cost(replays: Sequence[Replay], seeds: Sequence[int]) -> dict:
+    """The cost cells of every replay joined by seed; LLM-only from the replay of LLM run 1."""
+    out: dict = {}
+    for seed, r in zip(seeds, replays, strict=True):
+        for cell, value in r.metrics["cost"].items():
+            if cell == "no_counter":
+                out.setdefault(cell, {})[f"seed{seed}"] = value
+            elif cell != LLM_ONLY:
+                out.setdefault(cell, {}).update(value)
+    out[LLM_ONLY] = replays[0].metrics["cost"][LLM_ONLY]
+    return out
+
+
+def _judge(
+    cfg: Mapping, seeds, main: str, systems: Mapping, paired_f1, paired_j, cost: Mapping
+) -> tuple[dict, dict]:
+    """(hypotheses, minimum bar) from numbers already computed; the rules are in `replicates`."""
+    ce = cfg["cascade_eval"]
+    t = HypothesisThresholds(**ce["hypotheses"])
+    runs = [systems[main][f"seed{k}"] for k in seeds]
+    main_cost = [cost[MAIN_COST][f"seed{k}"] for k in seeds]
+    for seed, run_, c in zip(seeds, runs, main_cost, strict=True):
+        if c["calls"] != run_["n_calls_answered"] + run_["n_calls_unanswered"]:
+            raise ValueError(f"seed {seed}: cost.{MAIN_COST} does not count the calls of {main}")
+    llm_only = cost[LLM_ONLY]
+    hypotheses = {
+        "H1": judge_h1(
+            [r["flagged"]["spec_flag"] for r in runs],
+            [r["flagged"]["rec_flag"] for r in runs],
+            paired_f1[f"vs_{KEYWORD}"],
+            t,
+        ),
+        "H2": judge_h2(
+            [r["detection"]["f1"] for r in runs],
+            systems[LLM_ONLY][f"seed{seeds[0]}"]["detection"]["f1"],
+            main_cost,
+            {"calls": llm_only["calls"], "prompt_tokens": llm_only["tokens"]["prompt_tokens"]},
+            t,
+        ),
+        "H4": judge_h4(paired_j["_vs_".join(ce["confirmation_pair"])], t),
+    }
+    return hypotheses, minimum_bar({n: paired_f1[f"vs_{n}"] for n in ce["minimum_bar"]})
+
+
+def _agreement_of(parts: Sequence[tuple[Replay, Checked]]) -> dict:
+    """Agreement of the LLM runs on the new-template windows, in the order of the runs."""
+    return run_agreement(
+        [
+            {
+                g: data.judgements[g]["verdict"]
+                for g, new in zip(data.ids, data.new, strict=True)
+                if new
+            }
+            for _, data in parts
+        ]
+    )
+
+
+def _verdict_table(results: Mapping[str, Mapping], decimals: int) -> str:
+    """One row for each part of each rule: value, threshold, lower bounds, outcome."""
+    rows = [
+        [
+            name, part, p["value"], p["threshold"],
+            ", ".join(_cell(low, decimals) for low in p.get("ci_lows", {}).values()) or NA,
+            "yes" if p["passed"] else "no",
+            "PASS" if result["passed"] else "FAIL",
+        ]
+        for name, result in results.items()
+        for part, p in result["parts"].items()
+    ]  # fmt: skip
+    header = ["rule", "part", "value", "threshold", "CI lows", "part met", "rule outcome"]
+    return _table(header, rows, decimals)
+
+
 # ---- output ---------------------------------------------------------------------------------
 
 
@@ -610,13 +812,14 @@ def _detection_tables(cfg: Mapping, systems: Mapping, seeds: Sequence[int]) -> t
     rows = {}
     for name, per_seed in systems.items():
         runs = [per_seed[f"seed{k}"]["detection"] for k in seeds]
-        rows[name] = runs[:1] if name == KEYWORD else runs  # the keyword rule has no seed
+        rows[name] = runs[:1] if name in SEEDLESS else runs
     for name, per_seed in systems.items():
-        if name not in CONTROLS:
-            rows[f"{name} ({SENSITIVITY})"] = [per_seed[f"seed{k}"]["sensitivity"] for k in seeds]
+        if name not in CONTROLS + BASELINES:
+            runs = [per_seed[f"seed{k}"]["sensitivity"] for k in seeds]
+            rows[f"{name} ({SENSITIVITY})"] = runs[:1] if name in SEEDLESS else runs
     common = {
         "dataset": cfg["dataset"]["name"],
-        "split": f"{PERIOD} (D_val+)",
+        "split": SPLIT_NAMES[cfg["gate_baselines"]["period"]],
         "seeds": seeds,
     }
     main = format_table(
@@ -632,11 +835,13 @@ def _detection_tables(cfg: Mapping, systems: Mapping, seeds: Sequence[int]) -> t
     return main, cis
 
 
-def _log_tables(logger: logging.Logger, cfg: Mapping, details: Mapping, seeds) -> None:
+def _log_tables(
+    logger: logging.Logger, cfg: Mapping, details: Mapping, seeds, registries: Mapping
+) -> None:
     decimals = cfg["evaluation"]["decimals"]
     hit_k = cfg["cascade_eval"]["hit_k"]
     systems = details["systems"]
-    policies = [n for n in systems if n not in CONTROLS]
+    policies = [n for n in systems if n not in CONTROLS + BASELINES]
     runs = [(n, k, systems[n][f"seed{k}"]) for n in policies for k in seeds]
     detection, cis = _detection_tables(cfg, systems, seeds)
     tables = [("detection", detection), ("confidence intervals", cis)]
@@ -726,7 +931,7 @@ def _log_tables(logger: logging.Logger, cfg: Mapping, details: Mapping, seeds) -
                         r["wrong_flagged"]["count"],
                         r["wrong_flagged"]["n_flagged"],
                     ]
-                    for name, r in details["registry"].items()
+                    for name, r in registries.items()
                 ],
                 decimals,
             ),
@@ -815,6 +1020,10 @@ def _log_tables(logger: logging.Logger, cfg: Mapping, details: Mapping, seeds) -
             ),
         )
     )
+    if "hypotheses" in details:
+        tables.append(("hypotheses", _verdict_table(details["hypotheses"], decimals)))
+        bar = {"spec 4.6": details["minimum_bar"]}
+        tables.append(("minimum bar (F1 of the main policy minus)", _verdict_table(bar, decimals)))
     logger.info("[eval]")
     for title, table in tables:
         logger.info("%s:\n%s", title, table)
@@ -824,45 +1033,73 @@ def _log_tables(logger: logging.Logger, cfg: Mapping, details: Mapping, seeds) -
 
 
 def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
-    """Evaluate the replay run `cascade_eval.replay_run`; write metrics.json and details.json.
+    """Evaluate one replay (validation) or one per replicate (test); write metrics and details.
 
-    The label file is read only after every check of the replay files passed.
+    The label file is read once, after every check of the replays and the stored baselines passed.
     """
     _check_config(cfg)
-    ce = cfg["cascade_eval"]
-    replay_dir = Path(cfg["paths"]["runs_dir"]) / ce["replay_run"]
-    replay = _read_replay(replay_dir)
-    data = _check_replay(cfg, replay)
+    ce, period = cfg["cascade_eval"], cfg["gate_baselines"]["period"]
+    seeds, on_test = list(cfg["gate_baselines"]["seeds"]), period == TEST
+    runs_dir = Path(cfg["paths"]["runs_dir"])
+    names = list(ce["replay_runs"]) if on_test else [ce["replay_run"]]
+    seeds_of = [[seed] for seed in seeds] if on_test else [seeds]
+    replays = [_read_replay(runs_dir / name) for name in names]
+    parts = [(r, _check_replay(cfg, r, own)) for r, own in zip(replays, seeds_of, strict=True)]
+    first = parts[0][1]
+    baselines: dict[str, dict[int, np.ndarray]] = {}
+    if on_test:
+        _check_replicates(replays, seeds)
+        baselines = _read_baselines(cfg, first.ids, seeds)
+    # the windows and their N(S) are the same in every replay; only the routing has a seed
+    data = replace(first, routing={k: v for _, d in parts for k, v in d.routing.items()})
 
-    label_path = Path(cfg["paths"]["processed_dir"]) / processed_key(cfg) / f"{LABEL_SPLIT}.parquet"
+    label_path = (
+        Path(cfg["paths"]["processed_dir"]) / processed_key(cfg) / f"{LABEL_SPLITS[period]}.parquet"
+    )
     labels = _read_labels(label_path, data.ids)
-    y, timestamps = labels.window, replay.windows["timestamp"].to_numpy()
-    main, seeds = replay.metrics["main"], list(replay.metrics["seeds"])
+    y, timestamps = labels.window, replays[0].windows["timestamp"].to_numpy()
+    main = replays[0].metrics["main"]
 
-    systems = _systems(cfg, replay, data, labels)
-    keyword = replay.windows[KEYWORD].to_numpy()
-    preds = {
-        name: {seed: data.decisions[(name, seed)]["pred"].to_numpy() for seed in seeds}
-        for name in replay.metrics["policies"]
-    }
+    systems = _merged_systems(cfg, parts, labels, baselines)
+    preds: dict[str, dict[int, np.ndarray]] = {}
+    for _, d in parts:
+        for (name, seed), frame in d.decisions.items():
+            preds.setdefault(name, {})[seed] = frame["pred"].to_numpy()
+    if on_test:
+        preds[LLM_ONLY] = dict.fromkeys(seeds, preds[LLM_ONLY][seeds[0]])
+    preds.update(baselines)
     preds[ROUTING_ONLY] = data.routing
-    preds[KEYWORD] = dict.fromkeys(seeds, keyword)
+    preds[KEYWORD] = dict.fromkeys(seeds, replays[0].windows[KEYWORD].to_numpy())
     compared = list(dict.fromkeys([main, *ce["paired_against"]]))
     paired_f1 = {
         f"vs_{other}": _paired(cfg, y, preds[main], preds[other], "f1", data.days)
         for other in ce["paired_against"]
     }
-    first, second = ce["confirmation_pair"]
-    new_preds = [{k: p[data.new] for k, p in preds[name].items()} for name in (first, second)]
-    paired_j = {f"{first}_vs_{second}": _paired(cfg, y[data.new], *new_preds, "j",
-                                                data.days[data.new])}  # fmt: skip
+    pair = ce["confirmation_pair"]
+    new_preds = [{k: p[data.new] for k, p in preds[name].items()} for name in pair]
+    paired_j = {"_vs_".join(pair): _paired(cfg, y[data.new], *new_preds, "j", data.days[data.new])}
+
+    summaries = [
+        {name: _registry_summary(d, states, labels) for name, states in d.registry.items()}
+        for _, d in parts
+    ]
+    registry, registries = summaries[0], summaries[0]
+    main_registry = summaries[0][main]
+    cost, inputs = replays[0].metrics["cost"], {"replay_run": names[0]}
+    if on_test:
+        by_seed = dict(zip(seeds, summaries, strict=True))
+        policies = [n for n in summaries[0] if n != LLM_ONLY]
+        registry = {n: {f"seed{k}": by_seed[k][n] for k in seeds} for n in policies}
+        registries = {f"{n} seed {k}": by_seed[k][n] for n in policies for k in seeds}
+        states = _mean([by_seed[k][main]["states"] for k in seeds])
+        main_registry = {"mean_states": states, **registry[main]}
+        cost = _merged_cost(replays, seeds)
+        inputs = {key: ce[key] for key in ("replay_runs", "baseline_run", "source_run")}
     details = {
-        "period": PERIOD,
+        "period": period,
         "main": main,
         "systems": systems,
-        "registry": {
-            name: _registry_summary(data, states, labels) for name, states in data.registry.items()
-        },
+        "registry": registry,
         "leave_one_group_out": _leave_one_group_out(
             cfg, data, {name: preds[name] for name in compared}, y, timestamps
         ),
@@ -873,25 +1110,36 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
         f"seed{k}": systems[main][f"seed{k}"]["damage"] for k in seeds
     }  # by_template stays per seed: the templates may differ
     totals = [{k: d[k] for k in ("false_alarms", "missed", "by_state")} for d in damage.values()]
+    block = {
+        "n_windows": len(data.ids),
+        "n_days": int(np.unique(data.days).size),
+        "n_anomalous": int(y.sum()),
+        "n_normal": int(y.size - y.sum()),
+        "n_new_template": int(data.new.sum()),
+        "systems": {name: _compact(per_seed) for name, per_seed in systems.items()},
+        "paired_f1": paired_f1,
+        "paired_j": paired_j,
+        "registry": main_registry,
+        "damage": {"mean": _mean(totals), **damage},
+    }
+    if on_test:
+        hypotheses, bar = _judge(cfg, seeds, main, systems, paired_f1, paired_j, cost)
+        judged = {
+            "hypotheses": hypotheses,
+            "minimum_bar": bar,
+            "agreement": _agreement_of(parts),
+        }
+        details.update(judged)
+        summary = {k: block["systems"][main]["detection"][k] for k in SUMMARY_KEYS}
+        block = {**summary, **block, **judged}
     metrics = {
-        "period": PERIOD,
+        "period": period,
         "dataset": cfg["dataset"]["name"],
         "main": main,
         "seeds": seeds,
-        PERIOD: {
-            "n_windows": len(data.ids),
-            "n_days": int(np.unique(data.days).size),
-            "n_anomalous": int(y.sum()),
-            "n_normal": int(y.size - y.sum()),
-            "n_new_template": int(data.new.sum()),
-            "systems": {name: _compact(per_seed) for name, per_seed in systems.items()},
-            "paired_f1": paired_f1,
-            "paired_j": paired_j,
-            "registry": details["registry"][main],
-            "damage": {"mean": _mean(totals), **damage},
-        },
-        "cost": replay.metrics["cost"],
-        "inputs": {"replay_run": ce["replay_run"]},
+        period: block,
+        "cost": cost,
+        "inputs": inputs,
     }
 
     paths = {}
@@ -903,10 +1151,10 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
         logger,
         "data",
         {
-            "replay run": replay_dir,
+            "replay run": ", ".join(str(runs_dir / name) for name in names),
             "labels": label_path,
-            **{k: v for k, v in metrics[PERIOD].items() if k.startswith("n_")},
+            **{k: v for k, v in block.items() if k.startswith("n_")},
         },
     )
-    _log_tables(logger, cfg, details, seeds)
+    _log_tables(logger, cfg, details, seeds, registries)
     log_section(logger, "outputs", paths)

@@ -1,4 +1,4 @@
-"""Join a cascade replay with validation labels; see experiment/evaluate_replay_bgl_val.yaml."""
+"""Join cascade replays with labels; see experiment/evaluate_replay_bgl_{val,test}.yaml."""
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
