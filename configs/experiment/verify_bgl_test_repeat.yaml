@@ -1,0 +1,28 @@
+# @package _global_
+# S9-8 (D-205e): LLM runs 2 and 3 on the new-template windows of the BGL test split. Equal to
+# verify_bgl_test, except the run index, which keeps the runs apart in the response cache, and the
+# selection. Run 3: llm.run_index=3 on the command line. No label is read here.
+defaults:
+  - /llm/prompt: v2
+  - /llm/verdict: default
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /llm: qwen3_5_9b_openrouter
+
+note: verify_bgl_test_repeat
+
+llm:
+  run_index: 2
+
+verify:
+  mode: llm_only
+  dry_run: true  # true: build and write the prompts, call nothing. A real run sets false.
+  max_workers: 8  # calls in flight at once (D-86eb)
+  llm_only:
+    split: test
+    parsed_key: 32c95664ecf2a847  # full BGL parse, data/parsed/<key>
+    selection: new_templates
+    expected: {n_windows: 4941, new_id: 4897, widened_only: 44}
+    expected_total: 9497  # windows of the split, before the selection

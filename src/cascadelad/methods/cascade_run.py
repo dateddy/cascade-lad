@@ -4,6 +4,10 @@ Verdicts and gate-1 scores come from earlier runs; the detector only scores a wi
 ALLOWED events are deleted. No LLM call, and nothing here reads a label column (the loader
 inside `load_content` returns content alone). Every check of the inputs runs before the first
 score.
+
+Replicates (D-205e): `cascade_run.repeat_run` names LLM run 2 or 3 over the new-template windows.
+Its verdicts replace those of run 1 there; every other window keeps the verdict of run 1. One run
+replays one replicate, detector seed s with LLM run s + 1.
 """
 
 from __future__ import annotations
@@ -13,7 +17,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +70,7 @@ from cascadelad.verifiers.windows import load_content
 
 LLM_ONLY = "llm_only"
 RHO_TOLERANCE = 1e-12
+SAME_VERIFIER = ("model", "provider", "prompt_version")  # equal in every LLM run of a cascade
 DECISIONS_FILE = "decisions.parquet"
 REGISTRY_FILE = "registry.parquet"
 PERIOD_WINDOWS_FILE = "windows.parquet"  # not the verifier's windows.jsonl
@@ -95,6 +100,7 @@ class _Data:
     val: pd.DataFrame  # main val windows, the source of the gate-1 threshold
     val_has_new: np.ndarray
     judgements: dict[str, Judgement]
+    repeat: dict[str, Judgement]  # LLM run 2 or 3 on the new-template windows; empty without one
     n_new: np.ndarray
     widened_only: np.ndarray
     counts: dict[str, int]
@@ -151,7 +157,36 @@ def _check_config(cfg: Mapping, baseline: Path, verify: Path) -> tuple[dict, dic
     return base_metrics, verify_metrics
 
 
-def _load(cfg: Mapping, verify: Path) -> _Data:
+def _check_repeat_config(seeds: Sequence[int], repeat: Path, verify_metrics: Mapping) -> int:
+    """The repeat run belongs to this replicate and to the same verifier; returns its run index."""
+    metrics = _read_json(repeat / METRICS_FILE)
+    if metrics.get("dry_run"):
+        raise ValueError(f"{repeat} is a dry run: it holds no verdict")
+    if len(seeds) != 1:
+        raise ValueError(f"a replay with a repeat run takes one detector seed, got {list(seeds)}")
+    index = metrics["run_index"]
+    if index < 2 or index != seeds[0] + 1:
+        raise ValueError(
+            f"detector seed {seeds[0]} pairs with LLM run {seeds[0] + 1} (D-205e), but {repeat} "
+            f"has run_index {index}; run 1 needs no repeat run"
+        )
+    if verify_metrics.get("run_index", 1) != 1:
+        raise ValueError(f"the verify run must be LLM run 1, got {verify_metrics['run_index']}")
+    modes = (verify_metrics.get("selection_mode"), metrics.get("selection_mode"))
+    if modes != ("all", "new_templates"):
+        raise ValueError(
+            "selection_mode must be 'all' in the verify run and 'new_templates' in the repeat "
+            f"run, got {modes}"
+        )
+    for key in SAME_VERIFIER:
+        if metrics[key] != verify_metrics[key]:
+            raise ValueError(
+                f"{key} differs between the LLM runs: {verify_metrics[key]!r}, {metrics[key]!r}"
+            )
+    return index
+
+
+def _load(cfg: Mapping, verify: Path, repeat: Path | None) -> _Data:
     """Period windows, content (digests, verdicts), then train, val and the parse."""
     period = cfg["gate_baselines"]["period"]
     processed_root = Path(cfg["paths"]["processed_dir"])
@@ -169,6 +204,11 @@ def _load(cfg: Mapping, verify: Path) -> _Data:
     judgements = load_judgements(
         _read_jsonl(verify / VERDICTS_FILE), frame, content, cfg["llm"]["prompt"]
     )
+    repeated = {}
+    if repeat is not None:
+        repeated = load_judgements(
+            _read_jsonl(repeat / VERDICTS_FILE), frame, content, cfg["llm"]["prompt"]
+        )
     del content
     gc.collect()
 
@@ -206,6 +246,7 @@ def _load(cfg: Mapping, verify: Path) -> _Data:
         val=val,
         val_has_new=np.asarray([any(k is not None for k in w) for w in val_keys], dtype=bool),
         judgements=judgements,
+        repeat=repeated,
         n_new=np.asarray([len(n) for n in new], dtype=np.int64),
         widened_only=np.asarray(
             [bool(n) and all(text is not None for _, text in n) for n in new], dtype=bool
@@ -216,23 +257,33 @@ def _load(cfg: Mapping, verify: Path) -> _Data:
     )
 
 
-def _check_verdicts(data: _Data, verify: Path, verify_metrics: Mapping, expected: int) -> None:
-    """The verdicts answer exactly the windows the verify run had to take, with the same N(S)."""
+def _check_verdicts(
+    data: _Data,
+    judgements: Mapping[str, Judgement],
+    verify: Path,
+    *,
+    every: bool,
+    expected: int,
+    expected_key: str,
+) -> None:
+    """The verdicts answer exactly the windows the LLM run had to take, with the same N(S).
+
+    Those are all windows of the period (`every`), or its new-template windows.
+    """
     ids = data.windows.group_ids
     new = {
         g: {k for k in keys if k is not None}
         for g, keys in zip(ids, data.windows.keys, strict=True)
     }
-    every = verify_metrics.get("selection_mode") == "all"
     wanted = set(ids) if every else {g for g in ids if new[g]}
-    got = set(data.judgements)
+    got = set(judgements)
     if got != wanted:
         raise ValueError(
             f"verdict ids differ from the windows to verify: {len(wanted - got)} missing, "
             f"{len(got - wanted)} extra"
         )
     if len(got) != expected:
-        raise ValueError(f"{len(got)} verdicts, cascade_run.expected_judgements is {expected}")
+        raise ValueError(f"{len(got)} verdicts, cascade_run.{expected_key} is {expected}")
 
     rows = _read_jsonl(verify / WINDOWS_FILE)
     if len(rows) != len(got) or {r["id"] for r in rows} != got:
@@ -522,11 +573,16 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
     baseline = runs_dir / cfg["cascade_run"]["baseline_run"]
     verify = runs_dir / cfg["cascade_run"]["verify_run"]
     base_metrics, verify_metrics = _check_config(cfg, baseline, verify)
+    repeat_name, repeat, llm_run_index = cfg["cascade_run"].get("repeat_run"), None, 1
+    if repeat_name is not None:
+        repeat = runs_dir / repeat_name
+        llm_run_index = _check_repeat_config(seeds, repeat, verify_metrics)
     policies = _policies(cascade)
 
-    data = _load(cfg, verify)
+    data = _load(cfg, verify, repeat)
     n_windows = len(data.windows.group_ids)
-    available = set(data.judgements) == set(data.windows.group_ids)
+    # LLM-only is LLM run 1 (spec 4.4), so only the replicate of run 1 can hold it.
+    available = repeat is None and set(data.judgements) == set(data.windows.group_ids)
     log_section(
         logger,
         "data",
@@ -536,14 +592,33 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
             "period": cfg["gate_baselines"]["period"],
             "baseline run": baseline,
             "verify run": verify,
+            **({"repeat run": repeat, "LLM run": llm_run_index} if repeat else {}),
             "windows period": n_windows,
             "windows in train (n(S))": int(data.windows.in_train.sum()),
             "vocab size": data.vocab.size,
             "verdicts": len(data.judgements),
+            **({"verdicts repeated": len(data.repeat)} if repeat else {}),
             **data.counts,
         },
     )
-    _check_verdicts(data, verify, verify_metrics, cfg["cascade_run"]["expected_judgements"])
+    _check_verdicts(
+        data,
+        data.judgements,
+        verify,
+        every=verify_metrics.get("selection_mode") == "all",
+        expected=cfg["cascade_run"]["expected_judgements"],
+        expected_key="expected_judgements",
+    )
+    if repeat is not None:
+        _check_verdicts(
+            data,
+            data.repeat,
+            repeat,
+            every=False,
+            expected=cfg["cascade_run"]["expected_repeat"],
+            expected_key="expected_repeat",
+        )
+        data = replace(data, judgements={**data.judgements, **data.repeat})
     predictions = _baseline_predictions(data, baseline, seeds)
     decisions = _decisions_of_gate1(cfg, data, predictions, base_metrics, seeds)
     gate1 = {
@@ -587,6 +662,8 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
         },
         "cost": cost,
     }
+    if repeat is not None:
+        metrics.update(llm_run_index=llm_run_index, repeat_run=repeat_name)
     path = run_dir / METRICS_FILE
     path.write_text(json.dumps(_nan_to_none(metrics), indent=1, allow_nan=False), encoding="utf-8")
     log_section(logger, "outputs", {"run_dir": run_dir, "metrics": path})
