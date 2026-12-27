@@ -609,3 +609,15 @@ Why: User 2026-12-25 agreed. delta-c and delta-r are the keyword rule on validat
 ## D-1256 · 2026-12-25 · evaluation · feat/stage-9-cascade
 How H1, H2 and H4 are judged on test: the mean over the 3 replicates is compared with the threshold. For H4 and for the F1 part of H1 (cascade minus keyword rule), the lower bound of the paired 95% interval must also be above 0.
 Why: User 2026-12-25 agreed, with the thresholds. On validation (E-d7a5) the main policy has Spec_flag 0.016, recall lost 0.002, gain in J 0.0145 [0.0026, 0.0582] and F1 0.043 below the keyword rule, so H1 and H4 are expected to fail on test; recorded as a prediction before the test result.
+
+## D-c84d · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+Test labels are opened once, after LLM runs 2 and 3 on the new-template test windows and the three label-free replays exist. No evaluation on replicate 1 alone.
+Why: User 2026-12-27, before any test label met a verdict. Keeps the single test evaluation of invariant 5(b), and runs 2 and 3 are made without knowing the result.
+
+## D-d213 · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+Where a rule asks for a 95% lower bound above 0 (H4, the F1 part of H1, the minimum bar of spec 4.6), the bound must be above 0 in each of the three replicates, and the mean difference above 0 too. Makes D-1256 precise.
+Why: User 2026-12-27, before any test label met a verdict. Stricter than one interval for the mean difference, and it needs no new formula.
+
+## D-d2ec · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+The rules that judge H1, H2, H4 and the minimum bar, and the agreement between LLM runs, are pure functions in the new module src/cascadelad/evaluation/replicates.py. One replay run per replicate; cascade_eval joins them.
+Why: User 2026-12-27 agreed to the module: short enough to review line by line, while cascade_eval.py already has 912 lines.
