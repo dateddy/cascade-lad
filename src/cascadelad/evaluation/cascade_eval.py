@@ -132,9 +132,10 @@ def _check_config(cfg: Mapping) -> None:
         )
     if not ce.get("hypotheses"):
         raise ValueError("the test split needs cascade_eval.hypotheses (D-7c42)")
-    unpaired = [n for n in ce["minimum_bar"] if n not in ce["paired_against"]]
+    HypothesisThresholds(**ce["hypotheses"])  # a bad threshold stops here, not after the labels
+    unpaired = [n for n in (KEYWORD, *ce["minimum_bar"]) if n not in ce["paired_against"]]
     if unpaired:
-        raise ValueError(f"cascade_eval.minimum_bar: {unpaired} are not in paired_against")
+        raise ValueError(f"H1 and the minimum bar need {unpaired} in cascade_eval.paired_against")
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -324,6 +325,20 @@ def _check_replicates(replays: Sequence[Replay], seeds: Sequence[int]) -> None:
         same = _shared_windows(r).equals(_shared_windows(first))
         if not same or not r.template_lines.equals(first.template_lines):
             raise ValueError(f"the replay of seed {seed} has other windows or new templates")
+
+
+def _check_costs(parts: Sequence[tuple[Replay, Checked]]) -> None:
+    """The costs H2 compares: the main policy's own calls, and every token known."""
+    for r, data in parts:
+        for seed in data.routing:
+            key = (r.metrics["main"], seed)
+            cell = r.metrics["cost"][MAIN_COST][f"seed{seed}"]
+            if cell["calls"] != len(data.answered[key]) + data.n_unanswered[key]:
+                raise ValueError(f"seed {seed}: cost.{MAIN_COST} does not count the calls of {key}")
+            if not cell["tokens_complete"]:
+                raise ValueError(f"seed {seed}: cost.{MAIN_COST} lacks the tokens of some calls")
+    if not parts[0][0].metrics["cost"][LLM_ONLY]["available"]:
+        raise ValueError(f"cost.{LLM_ONLY} of LLM run 1 has no tokens")
 
 
 def _read_baselines(
@@ -697,9 +712,6 @@ def _judge(
     t = HypothesisThresholds(**ce["hypotheses"])
     runs = [systems[main][f"seed{k}"] for k in seeds]
     main_cost = [cost[MAIN_COST][f"seed{k}"] for k in seeds]
-    for seed, run_, c in zip(seeds, runs, main_cost, strict=True):
-        if c["calls"] != run_["n_calls_answered"] + run_["n_calls_unanswered"]:
-            raise ValueError(f"seed {seed}: cost.{MAIN_COST} does not count the calls of {main}")
     llm_only = cost[LLM_ONLY]
     hypotheses = {
         "H1": judge_h1(
@@ -1049,6 +1061,7 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
     baselines: dict[str, dict[int, np.ndarray]] = {}
     if on_test:
         _check_replicates(replays, seeds)
+        _check_costs(parts)
         baselines = _read_baselines(cfg, first.ids, seeds)
     # the windows and their N(S) are the same in every replay; only the routing has a seed
     data = replace(first, routing={k: v for _, d in parts for k, v in d.routing.items()})

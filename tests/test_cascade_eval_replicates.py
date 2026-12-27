@@ -42,6 +42,7 @@ LLM_ONLY = {
 }
 UNSEEN = [int(i in ("w0", "w1")) for i in IDS]  # tp 1, fp 1
 DETECTOR = {s: [int(i == f"w{8 + s}") for i in IDS] for s in SEEDS}  # w8, w9, w10
+BAD_K = {"delta_c": 0.34, "delta_r": 0.03, "k": 1, "delta_4": 0.05}
 COST_KEYS = ("registry_cache", "no_registry_cache")
 
 
@@ -227,12 +228,6 @@ def test_s9_8_cost_merges_replicates(setup):
         "seed0": 7, "seed1": 6, "seed2": 7}  # fmt: skip
     assert metrics["cost"]["llm_only"]["tokens"]["prompt_tokens"] == 1500
     assert metrics["cost"]["no_counter"] == {f"seed{s}": {"format_error": s} for s in SEEDS}
-    edit_json(
-        setup.runs / "replay2" / "metrics.json",
-        lambda m: {**m, "cost": cost(2, 99)},
-    )
-    with pytest.raises(ValueError, match="does not count the calls"):
-        setup(prepare=False)
 
 
 # ---- judging ---------------------------------------------------------------------------------
@@ -352,6 +347,33 @@ def test_s9_8_replays_with_different_windows_raise(setup, tmp_path, label_reads)
         assert label_reads() == []
 
 
+def test_s9_8_cost_is_checked_before_labels(setup, tmp_path, label_reads):
+    """H2 cannot be judged on a cost that counts other calls or lacks tokens."""
+    build_replicates(tmp_path)
+
+    def incomplete(m):
+        m["cost"]["registry_cache"][f"seed{m['seeds'][0]}"]["tokens_complete"] = False
+        return m
+
+    for name, change, message in (
+        ("replay2", lambda m: {**m, "cost": cost(2, 99)}, "does not count the calls"),
+        ("replay1", incomplete, "lacks the tokens"),
+        (
+            "replay0",
+            lambda m: {**m, "cost": {**cost(0, 7), "llm_only": cost(1, 7)["llm_only"]}},
+            "no tokens",
+        ),
+    ):
+        path = setup.runs / name / "metrics.json"
+        original = path.read_text()
+        edit_json(path, change)
+        label_reads.clear()
+        with pytest.raises(ValueError, match=message):
+            setup(prepare=False)
+        assert label_reads() == []
+        path.write_text(original)
+
+
 def test_s9_8_misaligned_baseline_raises_before_labels(setup, tmp_path, label_reads):
     for file, message in (
         ("baseline/predictions.parquet", "window ids differ"),
@@ -381,7 +403,9 @@ def test_s9_8_test_labels_read_once_after_all_checks(setup, tmp_path, label_read
         ("cascade_eval", "replay_runs", [NAMES[0]] * 3, "one run for each seed"),
         ("cascade_eval", "replay_runs", "???", "one run for each seed"),
         ("cascade_eval", "hypotheses", None, "hypotheses"),
+        ("cascade_eval", "hypotheses", BAD_K, "k must be"),
         ("cascade_eval", "minimum_bar", ["pca"], "paired_against"),
+        ("cascade_eval", "paired_against", ["routing_only"], "keyword"),
         ("split", "drop_val_anomalies", False, r"invariant 5\(b\)"),
         ("gate_baselines", "period", "validation", r"invariant 5\(c\)"),
         ("gate_baselines", "ci_unit", "block", "ci_unit"),
