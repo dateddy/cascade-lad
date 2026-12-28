@@ -1,0 +1,190 @@
+import json
+import logging
+import math
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
+
+from cascadelad.methods import template_gate_run
+from cascadelad.methods.template_gate_run import load_period, make_fold, run
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+NODE = "R02-M1-N0-C:J12-U11"
+SIZE = 4
+LOG = logging.getLogger("test-template-gate")
+
+
+def bgl(i: int, content: str, level: str = "INFO", label: str = "-") -> str:
+    day, sec = 1 + i // 20, i % 60
+    stamp = f"2005-06-{day:02d}-15.42.{sec:02d}.{i:06d}"
+    return (
+        f"{label} 1117838570 2005.06.{day:02d} {NODE} {stamp} {NODE} RAS KERNEL {level} {content}"
+    )
+
+
+# window -> its one line that is not routine. Parts of 2 windows, 2 of them history.
+SPECIAL = {
+    1: ("disk crashed hard", "FATAL", "KERN"),  # anomalous history: its template stays new
+    4: ("disk crashed hard", "FATAL", "KERN"),
+    5: ("cache parity problem corrected fine", "FATAL", "-"),
+    6: ("fan speed changed slowly today", "INFO", "-"),
+    7: ("job aborted by user command", "INFO", "-"),
+    8: ("disk crashed hard", "FATAL", "KERN"),
+    9: ("fan speed changed slowly today", "INFO", "-"),  # known by now
+}
+N_WINDOWS = 12
+
+
+def make_cfg(tmp_path: Path, name="template_gate_bgl_folds", **tg) -> dict:
+    lines = []
+    for w in range(N_WINDOWS):
+        block = [bgl(w * SIZE + j, "heartbeat ok all good here") for j in range(SIZE)]
+        if w in SPECIAL:
+            text, level, label = SPECIAL[w]
+            block[2] = bgl(w * SIZE + 2, text, level, label)
+        lines += block
+    (tmp_path / "BGL.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
+        cfg = compose("config", overrides=[f"experiment={name}", "run_name=x"])
+    cfg = OmegaConf.to_container(cfg, resolve=False)
+    cfg.pop("hydra", None)
+    cfg = OmegaConf.to_container(OmegaConf.create(cfg), resolve=True)
+    cfg["dataset"].update(raw_dir=str(tmp_path), grouping={"mode": "fixed", "size": 4, "step": 4})
+    cfg["parser"]["parsed_dir"] = str(tmp_path / "parsed")
+    for model in cfg["template_gate"]["models"].values():
+        model["cache_dir"] = str(tmp_path / "cache")
+    cfg["template_gate"].update(limit=10, folds={"n_parts": 5, "n_history": 2}, **tg)
+    cfg["evaluation"]["bootstrap"]["n_resamples"] = 50
+    return cfg
+
+
+class FakeModel:
+    """Says A for a line that holds one of `faults`, else B."""
+
+    def __init__(self, *faults):
+        self.faults, self.asked = faults, []
+
+    def __call__(self, base_url, body, api_key, timeout_s):
+        line = body["messages"][1]["content"].rsplit("Message: ", 1)[1]
+        self.asked.append(line)
+        p = 0.9 if any(f in line for f in self.faults) else 0.2
+        top = [{"token": t, "logprob": math.log(q)} for t, q in (("A", p), ("B", 1 - p))]
+        return {
+            "choices": [
+                {"message": {"content": "A"}, "logprobs": {"content": [{"top_logprobs": top}]}}
+            ],
+            "usage": {"prompt_tokens": 9, "completion_tokens": 1},
+        }
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("LLAMA_SERVER_KEY", "local")
+
+
+def run_dir(tmp_path: Path, name: str = "run") -> Path:
+    out = tmp_path / name
+    out.mkdir()
+    return out
+
+
+def models():
+    return {"main": FakeModel("crashed", "parity"), "second": FakeModel("crashed")}
+
+
+def test_run_end_to_end_on_a_small_log(tmp_path):
+    fakes, out = models(), run_dir(tmp_path)
+    metrics = run(make_cfg(tmp_path), out, LOG, fakes)
+
+    pred = pd.read_parquet(out / "predictions.parquet").set_index("window")
+    assert pred.index.tolist() == [4, 5, 6, 7, 8, 9]
+    flagged = {
+        rule: pred.index[pred[rule] == 1].tolist() for rule in pred.columns if rule != "fold"
+    }
+    assert flagged["routing"] == [4, 5, 6, 7, 8]  # 9 repeats the template of 6, normal by then
+    assert flagged["keyword"] == [7]
+    assert flagged["severity"] == [4, 5, 8]
+    assert flagged["none"] == [4, 5, 8]
+    assert flagged["two_models"] == [4, 5, 8]  # (0.9 + 0.2) / 2 beats 0.45
+    assert flagged["llm_severity"] == [4, 5, 8]
+    row = metrics["rows"]["llm_severity"]
+    assert (row["tp"], row["fp"], row["fn"], row["tn"]) == (2, 1, 0, 3)
+    assert metrics["templates"]["llm_severity"] == {"tp": 2, "fp": 1, "fn": 0, "tn": 2}
+    wrong = metrics["damage"]["llm_severity"]
+    assert [(w["kind"], w["windows"], w["line"]) for w in wrong] == [
+        ("false alarm", 1, "cache parity problem corrected fine")
+    ]
+    assert json.loads((out / "metrics.json").read_text())["spans"] == [[4, 6], [6, 8], [8, 10]]
+
+    # A template is asked about once, although it is new in two folds.
+    assert sorted(fakes["second"].asked) == sorted(
+        {"disk crashed hard", "cache parity problem corrected fine",
+         "fan speed changed slowly today", "job aborted by user command"}
+    )  # fmt: skip
+
+
+def test_second_run_calls_no_model(tmp_path):
+    cfg = make_cfg(tmp_path)
+    first = run(cfg, run_dir(tmp_path), LOG, models())
+    again = models()
+    second = run(cfg, run_dir(tmp_path, "again"), LOG, again)
+    assert not again["main"].asked and not again["second"].asked
+    assert first["rows"].keys() == second["rows"].keys()
+    assert first["paired_f1"] == second["paired_f1"]
+
+
+def test_window_after_the_limit_is_never_read(tmp_path):
+    cfg = make_cfg(tmp_path)
+    period = load_period(cfg["dataset"], 10)
+    assert len(period.window_labels) == 10 and len(period.line_labels) == 10 * SIZE
+    before = run(cfg, run_dir(tmp_path), LOG, models())
+    # Flip every label after the limit: nothing may change.
+    path = tmp_path / "BGL.log"
+    lines = path.read_text().splitlines()
+    lines[10 * SIZE :] = [line.replace("- 1117", "KERN 1117", 1) for line in lines[10 * SIZE :]]
+    path.write_text("\n".join(lines) + "\n")
+    after = run(cfg, run_dir(tmp_path, "after"), LOG, models())
+    assert before["rows"].keys() == after["rows"].keys()
+    for rule, row in before["rows"].items():
+        assert {k: v for k, v in row.items() if v == v} == {
+            k: v for k, v in after["rows"][rule].items() if v == v
+        }
+
+
+def test_known_templates_come_only_from_earlier_normal_windows(tmp_path):
+    cfg = make_cfg(tmp_path)
+    period = load_period(cfg["dataset"], 10)
+    parsed, _ = template_gate_run.parse_lines(period.content, cfg["parser"], None)
+    fold = make_fold(period, parsed, cfg["vocab"], (4, 6), 1)
+    asked = [period.content[p[0]] for p in fold.asked.values()]
+    # window 1 holds the crash before the span, but it is anomalous
+    assert asked == ["disk crashed hard", "cache parity problem corrected fine"]
+    later = make_fold(period, parsed, cfg["vocab"], (8, 10), 1)
+    assert [period.content[p[0]] for p in later.asked.values()] == ["disk crashed hard"]
+
+
+@pytest.mark.parametrize(
+    "tg, message",
+    [
+        ({"start": 4}, "exactly one"),
+        ({"rules": ["none", "nonsense"]}, "unknown rules"),
+        ({"limit": 13}, "limit must be"),
+    ],
+)
+def test_bad_config_raises(tmp_path, tg, message):
+    cfg = make_cfg(tmp_path)
+    cfg["template_gate"].update(tg)
+    with pytest.raises(ValueError, match=message):
+        run(cfg, run_dir(tmp_path), LOG, models())
+
+
+@pytest.mark.parametrize("name", ["template_gate_bgl_folds", "template_gate_bgl_val"])
+def test_bgl_configs_never_reach_the_test_split(name):
+    """The BGL test labels stay closed until the user opens them (D-c84d)."""
+    first_test_window = 33235 + 4747  # floor(0.7 n) and floor(0.1 n) of 47,479 windows
+    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
+        cfg = compose("config", overrides=[f"experiment={name}", "run_name=x"])
+    assert cfg.template_gate.limit <= first_test_window
