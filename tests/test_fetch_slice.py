@@ -99,3 +99,36 @@ def test_data_without_manifest_raises(tmp_path):
     with pytest.raises(RuntimeError, match="no manifest"):
         fetch_slice(cfg)
     assert (raw / "T_slice.log").read_text() == "mine"
+
+
+def with_start(cfg: dict, start: int) -> dict:
+    return {**cfg, "download": {**cfg["download"], "slice_start": start}}
+
+
+def test_slice_start_skips_lines(tmp_path):
+    raw = fetch_slice(with_start(make_cfg(tmp_path), 2))
+    assert (raw / "T_slice.log").read_bytes() == b"".join(LINES[2:5])
+    assert json.loads((raw / ".manifest.json").read_text())["slice"]["start"] == 2
+
+
+def test_slice_past_the_end_raises(tmp_path):
+    with pytest.raises(ValueError, match="only 2 lines after line 3"):
+        fetch_slice(with_start(make_cfg(tmp_path), 3))
+
+
+def test_same_length_from_another_start_is_another_slice(tmp_path):
+    cfg = make_cfg(tmp_path)
+    fetch_slice(cfg)
+    with pytest.raises(ValueError, match="another slice"):
+        fetch_slice(with_start(cfg, 1))
+
+
+def test_manifest_without_start_holds_the_first_lines(tmp_path):
+    cfg = make_cfg(tmp_path)
+    path = fetch_slice(cfg) / ".manifest.json"
+    manifest = json.loads(path.read_text())
+    del manifest["slice"]["start"]  # as written before slices could start elsewhere
+    path.write_text(json.dumps(manifest))
+    fetch_slice(cfg)
+    with pytest.raises(ValueError, match="another slice"):
+        fetch_slice(with_start(cfg, 1))

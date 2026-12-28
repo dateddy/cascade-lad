@@ -55,3 +55,15 @@ def test_line_without_component_keeps_text(tmp_path):
 def test_file_order_is_kept_within_a_day(tmp_path):
     df = load(tmp_path, *(f"- {9 - i} {HEAD} c: m{i}" for i in range(9)))
     assert df["content"].tolist() == [f"m{i}" for i in range(9)]
+
+
+def test_both_slices_differ_only_in_where_they_lie():
+    folder = Path(__file__).parents[1] / "configs" / "dataset"
+    first, papers = (
+        OmegaConf.to_container(OmegaConf.load(folder / f"{name}.yaml"))
+        for name in ("thunderbird", "thunderbird_160m")
+    )
+    assert papers["download"].pop("slice_start") == 160_000_000
+    for key in ("name", "raw_dir", "log_file"):
+        assert first.pop(key) != papers.pop(key)
+    assert first == papers
