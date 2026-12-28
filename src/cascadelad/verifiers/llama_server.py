@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import threading
 import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
+
+from cascadelad.verifiers.client import Transport, http_transport
 
 CHUNK_BYTES = 1 << 20
 
@@ -47,3 +51,30 @@ def check_server(
     if not loaded.is_absolute() or not loaded.exists() or not loaded.samefile(path):
         raise ModelFileError(f"the server has loaded {loaded}, expected {path.resolve()}")
     return {"build": str(props.get("build_info")), "sha256": llm_cfg["sha256"]}
+
+
+class PinnedServer:
+    """HTTP transport that checks the server once, before its first real call.
+
+    A run whose answers are all cached needs no server, so two models that do not fit in memory
+    together can be asked one after the other.
+    """
+
+    def __init__(
+        self,
+        llm_cfg: Mapping,
+        logger: logging.Logger,
+        transport: Transport = http_transport,
+        check: Callable[[Mapping], dict[str, str]] = check_server,
+    ) -> None:
+        self._cfg, self._log = llm_cfg, logger
+        self._transport, self._check = transport, check
+        self._lock = threading.Lock()
+        self.server: dict[str, str] | None = None  # None until a call is made
+
+    def __call__(self, base_url: str, body: dict, api_key: str, timeout_s: float) -> dict:
+        with self._lock:
+            if self.server is None:
+                self.server = self._check(self._cfg)
+                self._log.info("%s: server checked, %s", self._cfg["model"], self.server)
+        return self._transport(base_url, body, api_key, timeout_s)

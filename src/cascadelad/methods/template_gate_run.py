@@ -12,7 +12,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +32,7 @@ from cascadelad.methods.gate_baselines import keyword_flags
 from cascadelad.methods.template_gate import RULES, rule_flags
 from cascadelad.utils.run import log_section
 from cascadelad.verifiers.client import LLMClient
-from cascadelad.verifiers.llama_server import check_server
+from cascadelad.verifiers.llama_server import PinnedServer
 from cascadelad.verifiers.new_templates import TemplateKey, line_keys, train_templates
 from cascadelad.verifiers.severity import read_severity, severe_lines
 from cascadelad.verifiers.template_judge import Judgement, TemplateJudge, first_lines, judge_lines
@@ -45,7 +45,7 @@ SAME_MODEL = "same_model"
 class Period:
     """The first `limit` windows. No label of a later window is kept."""
 
-    content: list[str]  # every line of the log: the parser needs the whole stream
+    content: list[str]  # of the same lines once `run` has parsed the whole stream
     line_labels: np.ndarray  # (limit * size,)
     window_labels: np.ndarray  # (limit,)
     days: np.ndarray  # (limit,) calendar day of the first line
@@ -111,14 +111,6 @@ def make_fold(
     line_pos = [period.lines(w) for w in range(*span)]
     keys = [line_keys(ids[r.start : r.stop], texts[r.start : r.stop], train) for r in line_pos]
     return Fold(span, keys, line_pos, first_lines(keys, line_pos, period.content, n_lines))
-
-
-def _ask(cfg: Mapping, judge_cfg: Mapping, transport=None):
-    """(judge, client, what the server says about itself) for one model."""
-    kwargs = {} if transport is None else {"transport": transport}
-    server = check_server(judge_cfg) if transport is None else {"build": "test"}
-    client = LLMClient(judge_cfg, logger=logging.getLogger("cascadelad.llm"), **kwargs)
-    return TemplateJudge(client, cfg["llm"]["prompt"]), client, server
 
 
 def _answer_rows(
@@ -193,6 +185,13 @@ def run(
         content = pd.Series(period.content, dtype="str")
         severity = read_severity(cfg["dataset"], cfg["severity"], content)
         severe = severe_lines(severity, cfg["severity"])
+        del content, severity
+
+    # The rest of the log was needed for the parse and the join only; BGL holds 4.7M lines.
+    n_read, n_kept = len(period.content), n_windows * period.size
+    period = replace(period, content=period.content[:n_kept])
+    parsed = parsed.iloc[:n_kept]
+    severe = None if severe is None else severe[:n_kept]
 
     n_lines = tg["same_model_lines"] if SAME_MODEL in rules else 1
     made = [make_fold(period, parsed, cfg["vocab"], span, n_lines) for span in spans]
@@ -202,7 +201,7 @@ def run(
         {
             "raw_dir": cfg["dataset"]["raw_dir"],
             "parse cache": "hit" if parse_hit else "miss",
-            "lines read": len(period.content),
+            "lines read": n_read,
             "windows with a label read": n_windows,
             "scored windows": sum(e - b for b, e in spans),
             "spans": spans,
@@ -218,10 +217,11 @@ def run(
     answers: dict[str, list[dict]] = {}
     rows: list[dict] = []
     cost: dict[str, dict] = {}
-    servers: dict[str, dict] = {}
+    servers: dict[str, dict | None] = {}
     for name, judge_cfg in models.items():
-        transport = None if transports is None else transports[name]
-        judge, client, servers[name] = _ask(cfg, judge_cfg, transport)
+        transport = PinnedServer(judge_cfg, logger) if transports is None else transports[name]
+        client = LLMClient(judge_cfg, transport, logger=logging.getLogger("cascadelad.llm"))
+        judge = TemplateJudge(client, cfg["llm"]["prompt"])
         answers[name] = []
         for i, fold in enumerate(made):
             asked = fold.asked if name == "main" else {k: p[:1] for k, p in fold.asked.items()}
@@ -230,6 +230,8 @@ def run(
             rows.extend(_answer_rows(name, i, asked, got))
             logger.info("%s: span %d/%d answered, %d templates", name, i + 1, len(made), len(got))
         cost[name] = client.stats
+        # None: every answer came from the cache, so no server was asked.
+        servers[name] = getattr(transport, "server", None)
     log_section(logger, "model", {
         "prompt": cfg["llm"]["prompt"]["version"],
         **{name: f"{m['model']} ({m['provider']}, {servers[name]})" for name, m in models.items()},
