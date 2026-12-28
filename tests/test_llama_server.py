@@ -52,25 +52,73 @@ def test_server_reports_its_build(tmp_path):
     assert seen == ["http://127.0.0.1:1/props"]
 
 
+PROMPT = {
+    "version": "t",
+    "system": "s",
+    "user": "Message: {line}",
+    "max_chars": 9,
+    "empty_line": "-",
+}
+
+
+class FakeServer:
+    """One character is one token; `cache_n` of the answers comes from `reused`."""
+
+    def __init__(self, reused=(9, 9, 9), restored=9):
+        self.log, self.reused, self.restored = [], list(reused), restored
+
+    def post(self, url, body, timeout_s):
+        path = url.removeprefix("http://127.0.0.1:1")
+        self.log.append(path)
+        if path == "/apply-template":
+            return {"prompt": body["messages"][1]["content"]}
+        if path == "/tokenize":
+            return {"tokens": [ord(c) for c in body["content"]]}
+        if path == "/completion":
+            assert len(body["prompt"]) == 9
+            return {}
+        return {"n_saved": 9} if path.endswith("save") else {"n_restored": self.restored}
+
+    def transport(self, base_url, body, api_key, timeout_s):
+        self.log.append("whole" if body.get("cache_prompt") is False else "chat")
+        return {"timings": {"cache_n": self.reused.pop(0)}}
+
+    def pinned(self, cfg, **kwargs):
+        log = logging.getLogger("test")
+        return PinnedServer(cfg, PROMPT, log, transport=self.transport, post=self.post, **kwargs)
+
+
+def local_cfg(tmp_path, **kwargs):
+    return {**make_cfg(tmp_path), "model": "m", "extra_body": {}, **kwargs}
+
+
 def test_pinned_server_is_checked_once_before_the_first_call(tmp_path):
-    cfg, events = {**make_cfg(tmp_path), "model": "m"}, []
-    server = PinnedServer(
-        cfg,
-        logging.getLogger("test"),
-        transport=lambda *args: events.append("call") or {},
-        check=lambda c: events.append("check") or {"build": "b"},
-    )
-    assert server.server is None and events == []
+    fake, checks = FakeServer(), []
+    server = fake.pinned(local_cfg(tmp_path), check=lambda c: checks.append(1) or {"build": "b"})
+    assert server.server is None and fake.log == [] and checks == []
     server("u", {}, "k", 1)
     server("u", {}, "k", 1)
-    assert events == ["check", "call", "call"]
-    assert server.server == {"build": "b"}
+    assert checks == [1]
+    assert server.server == {"build": "b", "prefix_tokens": 9}
+    restore = "/slots/0?action=restore"
+    assert fake.log[-5:] == ["/slots/0?action=save", restore, "chat", restore, "chat"]
+
+
+def test_a_prompt_that_does_not_reuse_the_whole_prefix_is_evaluated_whole(tmp_path):
+    fake = FakeServer(reused=(5, 0))
+    fake.pinned(local_cfg(tmp_path), check=lambda c: {})("u", {}, "k", 1)
+    assert fake.log[-2:] == ["chat", "whole"]
+
+
+def test_a_prefix_that_is_not_restored_raises(tmp_path):
+    fake = FakeServer(restored=4)
+    with pytest.raises(RuntimeError, match="4 tokens, saved 9"):
+        fake.pinned(local_cfg(tmp_path), check=lambda c: {})("u", {}, "k", 1)
+    assert "chat" not in fake.log
 
 
 def test_failed_check_sends_no_call(tmp_path):
-    cfg = {**make_cfg(tmp_path), "model": "m", "sha256": "0" * 64}
-    calls = []
-    server = PinnedServer(cfg, logging.getLogger("test"), transport=lambda *a: calls.append(a))
+    fake = FakeServer()
     with pytest.raises(ModelFileError):
-        server("u", {}, "k", 1)
-    assert calls == []
+        fake.pinned(local_cfg(tmp_path, sha256="0" * 64))("u", {}, "k", 1)
+    assert fake.log == []

@@ -219,7 +219,10 @@ def run(
     cost: dict[str, dict] = {}
     servers: dict[str, dict | None] = {}
     for name, judge_cfg in models.items():
-        transport = PinnedServer(judge_cfg, logger) if transports is None else transports[name]
+        if transports is None:
+            transport = PinnedServer(judge_cfg, cfg["llm"]["prompt"], logger)
+        else:
+            transport = transports[name]
         client = LLMClient(judge_cfg, transport, logger=logging.getLogger("cascadelad.llm"))
         judge = TemplateJudge(client, cfg["llm"]["prompt"])
         answers[name] = []

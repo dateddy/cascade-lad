@@ -3,7 +3,8 @@
 # llama-server. The file is checked by SHA-256 before a run (verifiers/llama_server.py).
 name: llama3_1_8b_local
 model: Llama-3.1-8B-Instruct-Q4_K_M
-provider: llama.cpp-15f25f7d6520  # part of the cache key, so another file never shares an answer
+# Part of the cache key: another file, or another way to evaluate the prompt, never shares an answer.
+provider: llama.cpp-15f25f7d6520-prefix
 base_url: http://127.0.0.1:8082/v1
 api_key_env: LLAMA_SERVER_KEY  # any non-empty value; the server is local
 model_file: ${oc.env:CASCADELAD_MODELS,models}/Llama-3.1-8B-Instruct-Q4_K_M.gguf
