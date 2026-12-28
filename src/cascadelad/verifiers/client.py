@@ -106,6 +106,8 @@ class LLMResponse:
     model: str | None = None
     reasoning_tokens: int | None = None
     cost: float | None = None  # usage.cost, in the gateway's own unit (OpenRouter: credits)
+    # (token, logprob) candidates of the first output token; None unless the request asked for them.
+    top_logprobs: tuple[tuple[str, float], ...] | None = None
 
 
 def cache_key(
@@ -159,7 +161,17 @@ def _reported(raw: object) -> dict:
         "model": raw.get("model"),
         "reasoning_tokens": details.get("reasoning_tokens"),
         "cost": usage.get("cost"),
+        "top_logprobs": _top_logprobs(raw),
     }
+
+
+def _top_logprobs(raw: dict) -> tuple[tuple[str, float], ...] | None:
+    """The first token's candidates in choices[0].logprobs, or None when there are none."""
+    try:
+        first = raw["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
+        return tuple((str(item["token"]), float(item["logprob"])) for item in first)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
 
 
 def _body_error(raw: object) -> tuple[int, str] | None:

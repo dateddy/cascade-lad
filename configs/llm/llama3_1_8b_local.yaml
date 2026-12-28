@@ -1,0 +1,24 @@
+# @package llm
+# Local model for the template judge (spec v0.4, D-87b3): a pinned file served by llama.cpp's
+# llama-server. The file is checked by SHA-256 before a run (verifiers/llama_server.py).
+name: llama3_1_8b_local
+model: Llama-3.1-8B-Instruct-Q4_K_M
+provider: llama.cpp-15f25f7d6520  # part of the cache key, so another file never shares an answer
+base_url: http://127.0.0.1:8082/v1
+api_key_env: LLAMA_SERVER_KEY  # any non-empty value; the server is local
+model_file: ${oc.env:CASCADELAD_MODELS,models}/Llama-3.1-8B-Instruct-Q4_K_M.gguf
+sha256: 15f25f7d652061d381368a2f6fa8b2fc6a6c179530cf73080e2a71ff5cd390f1
+source: docker.io/ai/llama3.1:8B-Q4_K_M  # where the file was pulled from
+params:
+  temperature: 0
+  max_tokens: 1
+  logprobs: true
+  top_logprobs: 20
+extra_body: {}
+timeout_s: 300
+retry:
+  max_retries: 2
+  backoff_initial_s: 1
+  backoff_multiplier: 2
+  backoff_max_s: 30
+cache_dir: cache/llm
