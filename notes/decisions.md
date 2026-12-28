@@ -649,3 +649,7 @@ Why: the user asked to update agent-kit to its latest version; not part of the S
 The v0.3 cascade on BGL test is evaluated on LLM run 1 only; runs 2 and 3 are not completed, and the partial run 2 is not used. Detector seeds stay 3. BGL test labels stay closed until v0.4 is frozen, its test answers are stored and the user says yes; they are then opened once for every system.
 Why: User 2026-12-28 (decision card), closes Q16. v0.3 is only a comparison row since v0.4, and more runs need a larger OpenRouter budget. Replaces, for v0.3, the three LLM runs of D-205e; the thesis states that this row has no spread between LLM runs.
 Supersedes: D-c84d
+
+## D-222a · 2026-12-28 · freeze · claude/project-thread-j1f3vh
+Gate 2 of spec v0.4 is frozen at commit a06d466: prompt template_v1, both model files, the confirmation rules, the keyword list, the folds and the metrics code. On Thunderbird (no severity) the v0.4 row is two_models; the other rows are comparisons. Later commits may add code that only stores answers, and may not change these parts.
+Why: The user merged PR 6 after the request to review it line by line before Thunderbird. No Thunderbird label had been read by a person or a result; S11-9.

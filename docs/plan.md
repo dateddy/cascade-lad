@@ -233,7 +233,7 @@ Runs before Stage 10; its results are the main results of the thesis, and Stage 
 - **S11-6** Local model: a weight file with another SHA-256 stops the run; 50 templates asked twice give the same answer. Checked 2026-12-28 on 40 lines per model, asked in two orders: equal probabilities.
 - **S11-7** Rolling folds: known templates of a part come only from normal windows of earlier parts (leakage test).
 - **S11-8** Thunderbird: archive checked by md5; the slice holds the first 10,000,000 lines; the line count matches spec 5.2; no BGL or HDFS cache key changes.
-- **S11-9** (Recorded checks) Training folds and validation re-run through `ex`; they replace the exploratory table in spec 4.3. Then prompt, models, rules and code are frozen in one commit. **Runs done 2026-12-28** (E-f6a3, E-3463, E-b31d, E-51bc); the freeze waits for the user's review of the folds, rules and metrics code.
+- **S11-9** (Recorded checks) Training folds and validation re-run through `ex`; they replace the exploratory table in spec 4.3. Then prompt, models, rules and code are frozen in one commit. **Runs done 2026-12-28** (E-f6a3, E-3463, E-b31d, E-51bc); frozen at a06d466 after the user merged PR 6.
 - **S11-10** (Recorded checks) Answers for BGL test and Thunderbird stored before a label is joined; then tables G and H, once. BGL test labels only with the user's explicit yes (D-2dfb); the v0.3 row uses LLM run 1 only.
 - The user has reviewed the diff of the confirmation rules, the rolling folds and the severity rule line by line.
 
