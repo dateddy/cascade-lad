@@ -483,6 +483,39 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
 - The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
 
+**Result on BGL test** (table G, run E-3e7d, 2026-12-28, labels read once; E-3645 gives the same v0.4 rows on another machine). 9,497 windows on 61 days, 805 of them anomalous.
+
+| System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 31 / false alarms of 632 |
+|---|---|---|---|---|---|
+| Routing-only | 0.163 | 1.000 | 0.280 [0.129, 0.598] | 4136 / 0 | 31 / 632 |
+| Keyword | 0.441 | 0.995 | 0.611 [0.484, 0.745] | 1016 / 4 | – |
+| Severity | 0.904 | 0.999 | 0.949 [0.918, 0.971] | 85 / 1 | 31 / 594 |
+| Qwen alone | 0.414 | 0.998 | 0.586 [0.482, 0.703] | 1135 / 2 | 30 / 52 |
+| Qwen, own confidence of at least 0.7 | 0.587 | 0.980 | 0.734 [0.629, 0.854] | 555 / 16 | 28 / 31 |
+| Qwen, same model again | 0.506 | 0.998 | 0.671 [0.548, 0.820] | 784 / 2 | – |
+| Two models, no severity | 0.623 | 0.922 | 0.743 [0.597, 0.912] | 450 / 63 | 27 / 27 |
+| **Qwen with severity (v0.4)** | 0.949 | 0.996 | **0.972** [0.952, 0.986] | 43 / 3 | 30 / 41 |
+| Two models with severity | 0.956 | 0.922 | 0.939 [0.898, 0.970] | 34 / 63 | 27 / 24 |
+| v0.3 cascade, 3 seeds | 0.334 | 1.000 | 0.500 ± 0.005 | 1609 / 0 | – |
+| LLM-only, v0.3 prompt | 0.179 | 1.000 | 0.303 [0.209, 0.416] | 3700 / 0 | – |
+| Detector-only (DeepLog) | 0.000 | 0.000 | 0.000 | 0 / 805 | – |
+| Unseen sequence | 0.137 | 0.991 | 0.241 [0.118, 0.489] | 5025 / 7 | – |
+| Always anomalous | 0.085 | 1.000 | 0.156 [0.087, 0.309] | 8692 / 0 | – |
+
+| Claim | F1 difference of v0.4 [95%, by day] | Outcome |
+|---|---|---|
+| H1-T | − routing-only +0.692 [+0.377, +0.847]; − keyword +0.361 [+0.233, +0.480] | Holds |
+| Minimum bar | also − unseen sequence +0.731, − always anomalous +0.816, − detector-only +0.972, every lower bound above 0.48 | Holds |
+| H1-S | − severity +0.023 [+0.008, +0.044] | Holds, by a small margin |
+| H2-T | − v0.3 cascade +0.472, lowest bound of the three seeds +0.365; LLM calls 663 against 197, 247 and 187 | **Fails**: higher F1, but more calls |
+| H4-T, BGL part | − same model again +0.301 [+0.156, +0.421] | Holds on BGL, failed on Thunderbird |
+
+- **Most of the result comes from the severity.** Severity alone reaches 0.949. The LLM removes 42 of its 85 false-alarm windows and adds 2 misses. Per template the difference is much larger: severity flags 594 harmless new templates, v0.4 flags 41. In windows it shows little, because the harmless templates of a crash dump mostly appear next to a labelled failure.
+- **Without severity the second LLM is not worth its cost.** Two models − own confidence: +0.009 [−0.176, +0.173]; two models − same model again: +0.072 [−0.004, +0.176]. This agrees with both Thunderbird slices.
+- **H2-T fails on the call count.** A call of v0.4 shows one line and returns one letter, a call of v0.3 shows a window of 100 lines, but the claim counts calls and is not reworded.
+- **What is left:** the largest false alarms are register and exception lines of dumps logged as FATAL (17 windows each, overlapping). The largest miss is E34, "floating point instr. enabled.....1", one of the two templates whose answer already changed on validation with the line asked.
+- BGL test is now used. A method changed after this point cannot take it as fresh evidence (D-ad4d).
+
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
