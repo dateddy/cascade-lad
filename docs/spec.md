@@ -355,6 +355,7 @@ Dataset statistics and known issues are in Section 5.
 - Next to every window-level F1: how many new templates each system flagged, and how many of them hold an anomalous line (evaluation only). A few templates fill most windows, so the two views can disagree.
 - Damage of wrong answers: windows mislabelled through each wrongly judged template, in decreasing order, and the share caused by the five worst.
 - Shares of A, B and C, and format errors.
+- F1 per calendar month of the test split, with counts, to show whether a method degrades as the log drifts.
 
 **Explanation (BGL, which has per-line labels).**
 - Evidence precision: the share of cited evidence lines that are truly anomalous, averaged over sequences the LLM labels anomalous.
@@ -794,7 +795,7 @@ Two smaller gaps:
 
 Not claimed: a first cascade of a cheap stage and an LLM, or a first accuracy–cost curve. Both exist (KRONE, CoLA, CoorLog).
 
-LogPipe and DA-MLAD have been read in full (Q13). LogPipe does not check stored answers; DA-MLAD checks again only those the LLM itself calls uncertain, with the same LLM, so neither confirms a confident wrong answer. Before submission the search is extended to model cascades and routing in other domains.
+LogPipe and DA-MLAD have been read in full (Q13). LogPipe does not check stored answers; DA-MLAD checks again only those the LLM itself calls uncertain, and does not describe or test how, so neither confirms a confident wrong answer. Before submission the search is extended to model cascades and routing in other domains.
 
 ## 8. Scope
 
