@@ -43,11 +43,11 @@ SAME_MODEL = "same_model"
 
 @dataclass(frozen=True)
 class Period:
-    """The first `limit` windows. No label of a later window is kept."""
+    """The first `limit` windows. No label from window `label_limit` on is kept."""
 
     content: list[str]  # of the same lines once `run` has parsed the whole stream
-    line_labels: np.ndarray  # (limit * size,)
-    window_labels: np.ndarray  # (limit,)
+    line_labels: np.ndarray  # (label_limit * size,)
+    window_labels: np.ndarray  # (label_limit,)
     days: np.ndarray  # (limit,) calendar day of the first line
     size: int
 
@@ -65,8 +65,8 @@ class Fold:
     asked: dict[TemplateKey, list[int]]
 
 
-def load_period(dataset_cfg: Mapping, limit: int | None) -> Period:
-    """Contents of the whole log, labels of the first `limit` windows (None = all)."""
+def load_period(dataset_cfg: Mapping, limit: int | None, label_limit: int | None = None) -> Period:
+    """Contents of the whole log, labels of the first `label_limit` windows (None = `limit`)."""
     grouping = dataset_cfg["grouping"]
     if grouping["mode"] != "fixed" or grouping["step"] != grouping["size"]:
         raise ValueError("the template gate runs on non-overlapping fixed windows only")
@@ -77,13 +77,17 @@ def load_period(dataset_cfg: Mapping, limit: int | None) -> Period:
         limit = n_windows
     if not 1 <= limit <= n_windows:
         raise ValueError(f"limit must be in 1..{n_windows}, got {limit}")
+    if label_limit is None:
+        label_limit = limit
+    if not 1 <= label_limit <= limit:
+        raise ValueError(f"label_limit must be in 1..{limit}, got {label_limit}")
     content = frame["content"].tolist()
     frame = frame.iloc[: limit * size]
-    labels = frame["label"].to_numpy(copy=True)
+    labels = frame["label"].iloc[: label_limit * size].to_numpy(copy=True)
     return Period(
         content=content,
         line_labels=labels,
-        window_labels=labels.reshape(limit, size).max(axis=1),
+        window_labels=labels.reshape(label_limit, size).max(axis=1),
         days=calendar_days(frame["timestamp"].iloc[::size].to_numpy()),
         size=size,
     )
@@ -101,10 +105,17 @@ def make_spans(tg: Mapping, n_windows: int) -> list[Span]:
 
 
 def make_fold(
-    period: Period, parsed: pd.DataFrame, vocab_cfg: Mapping, span: Span, n_lines: int
+    period: Period,
+    parsed: pd.DataFrame,
+    vocab_cfg: Mapping,
+    span: Span,
+    n_lines: int,
+    known_until: int | None = None,
 ) -> Fold:
-    """Known templates from the normal windows before the span, then N(S) inside it."""
-    known = [period.lines(w) for w in known_windows(period.window_labels, span[0])]
+    """Known templates from the normal windows before the span (or before `known_until`, if that
+    is earlier), then N(S) inside the span."""
+    until = span[0] if known_until is None else known_until
+    known = [period.lines(w) for w in known_windows(period.window_labels, until)]
     ids, texts = parsed["template_id"].to_numpy(), parsed["template"].to_numpy()
     vocab = Vocab.build((ids[r.start : r.stop] for r in known), vocab_cfg)
     train = train_templates(vocab, known, parsed)
@@ -176,9 +187,14 @@ def run(
     if any(m is None for m in models.values()):
         raise ValueError("a rule needs a model that template_gate.models does not name")
 
-    period = load_period(cfg["dataset"], tg["limit"])
-    n_windows = len(period.window_labels)
+    known_until, answers_only = tg["known_until"], tg["answers_only"]
+    if answers_only and known_until is None:
+        raise ValueError("answers_only needs known_until: no later label is kept")
+    period = load_period(cfg["dataset"], tg["limit"], known_until if answers_only else None)
+    n_windows = len(period.days)
     spans = make_spans(tg, n_windows)
+    if known_until is not None and not 1 <= known_until <= spans[0][0]:
+        raise ValueError(f"known_until must be in 1..{spans[0][0]}, got {known_until}")
     parsed, parse_hit = parse_lines(period.content, cfg["parser"], None)
     severe = None
     if "severity" in needs:
@@ -194,7 +210,7 @@ def run(
     severe = None if severe is None else severe[:n_kept]
 
     n_lines = tg["same_model_lines"] if SAME_MODEL in rules else 1
-    made = [make_fold(period, parsed, cfg["vocab"], span, n_lines) for span in spans]
+    made = [make_fold(period, parsed, cfg["vocab"], span, n_lines, known_until) for span in spans]
     log_section(
         logger,
         "data",
@@ -202,7 +218,7 @@ def run(
             "raw_dir": cfg["dataset"]["raw_dir"],
             "parse cache": "hit" if parse_hit else "miss",
             "lines read": n_read,
-            "windows with a label read": n_windows,
+            "windows with a label read": len(period.window_labels),
             "scored windows": sum(e - b for b, e in spans),
             "spans": spans,
             "windows with a new template": sum(
@@ -241,6 +257,12 @@ def run(
     })  # fmt: skip
     if rows:
         pd.DataFrame(rows).to_parquet(run_dir / "answers.parquet", index=False)
+    source = {"spans": spans, "cost": cost, "servers": servers,
+              "prompt": cfg["llm"]["prompt"]["version"]}  # fmt: skip
+    if answers_only:
+        # The answers are in the cache; a later run with the labels asks nothing.
+        stored = {"answers": len(rows), "templates": sum(len(f.asked) for f in made)}
+        return _write_metrics({**stored, **source}, run_dir, logger)
 
     keyword_re = re.compile("|".join(map(re.escape, tg["keywords"])), re.IGNORECASE)
     preds: dict[str, list[np.ndarray]] = {rule: [] for rule in rules}
@@ -279,7 +301,10 @@ def run(
     ).to_parquet(run_dir / "predictions.parquet", index=False)
 
     metrics = _evaluate(cfg, period, made, preds, pooled, flagged, numbers, logger)
-    metrics.update(spans=spans, cost=cost, servers=servers, prompt=cfg["llm"]["prompt"]["version"])
+    return _write_metrics({**metrics, **source}, run_dir, logger)
+
+
+def _write_metrics(metrics: dict, run_dir: Path, logger: logging.Logger) -> dict:
     path = run_dir / "metrics.json"
     path.write_text(json.dumps(metrics, indent=1, default=float), encoding="utf-8")
     log_section(logger, "outputs", {"run_dir": run_dir, "metrics": path})

@@ -4,6 +4,8 @@ name: ???  # shown in the tables as the split
 limit: ???  # windows whose labels may be read, from the start of the log; null = all
 folds: null  # {n_parts, n_history}: rolling folds over the limit (spec 4.1), or
 start: null  # one span from this window to the limit
+known_until: null  # known templates come from windows before this one; null = before each span
+answers_only: false  # true: store the LLM answers and stop; no label from known_until on is kept
 rules: ???  # names in methods/template_gate.py RULES, plus keyword
 min_confidence: 0.7  # rule own_confidence, the threshold of DA-MLAD
 same_model_lines: 3  # rule same_model: lines of a template that are asked about, at most
