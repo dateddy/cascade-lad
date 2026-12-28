@@ -32,6 +32,7 @@ from cascadelad.methods.gate_baselines import score_row
 from cascadelad.utils.run import log_section
 
 CASCADE = "cascade_v03"
+ROUTING_GATE1 = "routing_gate1"  # routing-only of v0.3: a new template, or flagged by gate 1
 Predictions = dict[str, dict[int, np.ndarray]]  # system -> detector seed -> one label per window
 
 
@@ -63,16 +64,18 @@ def _read_replay(path: Path, seed: int, ids: list[str]) -> tuple[pd.DataFrame, d
         if sorted(part["group_id"]) != sorted(ids):
             raise ValueError(f"{path}: policy {policy} does not hold every window once")
         preds[system] = part.set_index("group_id")["pred"].loc[ids].to_numpy()
+    preds[ROUTING_GATE1] = windows[f"routing_only_seed{seed}"].to_numpy()
     return windows, preds, metrics
 
 
 def _check_shared(windows: pd.DataFrame, gate: Predictions, seed: int, path: Path) -> None:
-    """Two rows exist in both pipelines. Equal predictions show that the windows, the parse and
-    the definition of a new template agree."""
-    for column, name in ((f"routing_only_seed{seed}", "routing"), ("keyword", "keyword")):
-        n = int((windows[column].to_numpy() != gate[name][seed]).sum())
+    """Both pipelines know the windows with a new template and the keyword rule. Equal values show
+    that the windows, the parse and the definition of a new template agree."""
+    has_new = (windows["n_new"] > 0) | windows["widened_only"].astype(bool)
+    for column, values in (("routing", has_new), ("keyword", windows["keyword"])):
+        n = int((values.to_numpy().astype(int) != gate[column][seed]).sum())
         if n:
-            raise ValueError(f"{path}: {column} differs from the v0.4 row {name} in {n} windows")
+            raise ValueError(f"{path}: {column} differs from the v0.4 run in {n} windows")
 
 
 def paired(cfg: Mapping, y, a: Mapping, b: Mapping, days: np.ndarray) -> dict:

@@ -479,6 +479,7 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 **BGL test, fixed before the labels are opened (D-ad4d).** All systems of table G are scored in one run (`scripts/compare_gates.py`) from predictions stored without test labels; those of v0.4 are committed in `results/bgl_test_v04/`.
 
 - The v0.4 row is `llm_severity`: Qwen's first answer confirmed by FATAL or FAILURE. It is gate 2 alone, as in the tables above. Gate 1 is not run behind it, because known-template windows hold at most 9 of the 805 anomalous test windows, and none once widened templates count as new (Section 2). Windows without a new template are therefore labelled normal, which can only cost recall.
+- Routing-only is the row of Section 3.5.1: a window is flagged if it holds a new template. The routing-only of v0.3 also flags what gate 1 flags (16 to 77 more windows, by seed); it is a separate row, `routing_gate1`. A first scoring run (E-2074) stopped on this difference in its input check, before any label was read.
 - "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
 - The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
 
