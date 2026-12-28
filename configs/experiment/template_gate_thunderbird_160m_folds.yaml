@@ -1,0 +1,20 @@
+# @package _global_
+# S11-10: gate 2 on rolling folds over the lines 160M-170M of Thunderbird, the slice of the papers (D-48c6).
+# Run once, after the prompt, models, rules and code are frozen: nothing may be chosen on it.
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: thunderbird_160m
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_thunderbird_160m_folds
+
+template_gate:
+  name: rolling folds, Thunderbird 160M-170M
+  limit: null
+  folds: {n_parts: 10, n_history: 3}
+  rules: [routing, keyword, none, own_confidence, same_model, two_models]

@@ -314,6 +314,7 @@ Every system is evaluated on the same chronological test split (Section 3.3), wi
 | BGL | 100-line windows | Chronological, test = last 20% (≈ 9,427 windows, ≈ 817 anomalous) | Main benchmark; per-line labels for HitRate |
 | HDFS | Session (`block_id`) | Chronological by session start; random split as a second run | Comparison with the literature; known to be near saturation |
 | Thunderbird, first 10M lines | 100-line windows | Rolling folds over the whole slice (below); chronological 70/10/20 as a second table | Gate 2 where the log records no severity; nothing is chosen on it |
+| Thunderbird, lines 160M–170M | 100-line windows | Same rolling folds | The slice of the reference papers, added after the result on the first slice (D-48c6) |
 
 Dataset statistics and known issues are in Section 5.
 
@@ -454,6 +455,8 @@ Two models − same model again: −0.016 [−0.062, −0.001]; two models − k
 - **Per template, the LLM reads well and the second model hurts.** Qwen alone catches all 23 new faulty templates with 101 false alarms among 6,490. Averaging with Llama halves the false alarms and loses 7 of the 23. Its own confidence gives nearly the same number of false alarms (58) and loses none. The claim that a second model beats the model's own confidence is not supported here.
 - **Post hoc, not evidence:** without the windows that hold an E870 alert, 38,760 windows remain, of which 38 are anomalous. F1 is then 0.012 for routing-only, 0.054 for keywords, 0.037 for Qwen alone, 0.077 for its own confidence and 0.218 for two models. The best row becomes the worst and the worst becomes the best, which shows how much each result rests on a few templates (risk R18).
 - **This is not the slice of the reference papers.** Up to this run the spec called the papers' slice "the first 10M lines". The first 10M lines hold 353,794 alert lines, not the 4,937 that Guan et al. (2025) report. Their code reads lines 160,000,000 to 170,000,000, and our count of alert lines in that block is 4,937. This was found after the result above was known. The numbers above therefore stay in the paper whatever another slice shows.
+
+**Thunderbird, lines 160M–170M: fixed before any result on it (D-48c6).** The same frozen parts and the same folds are run once on the slice of the reference papers. The v0.4 row is again "two models", and the same paired differences are read. Both slices are reported side by side. H4-T stays failed on Thunderbird whatever this slice shows, because the slice was chosen after the first result was known; it only says whether the failure depends on the slice. Known beforehand: the number of alert lines (4,937) and the window counts published for it.
 
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
