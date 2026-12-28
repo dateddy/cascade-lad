@@ -80,7 +80,7 @@ The work answers three questions: RQ1, RQ2 and RQ4. RQ1 is the central question 
 | H2-T | RQ2 | The v0.4 method has a higher F1 than the v0.3 cascade, with fewer LLM calls | BGL test |
 | H4-T | RQ4 | Confirming a verdict with an independent source gives a higher F1 than asking the same model again: LLM with severity against LLM asked up to three times on BGL, two models against one model asked up to three times on Thunderbird | BGL test, Thunderbird |
 
-H1-S is the hardest and the most informative: on the validation period the difference is +0.014, with an interval of [−0.001, +0.041] (exploratory), so it may well fail on test. If it fails, the thesis reports that on BGL the recorded severity already does most of the work and that the LLM matters mainly where no severity exists. No claim is dropped or reworded after the test labels are read.
+H1-S is the hardest and the most informative: on the validation period the difference is +0.009, with an interval of [−0.005, +0.034] (Section 4.3), so it may well fail on test. If it fails, the thesis reports that on BGL the recorded severity already does most of the work and that the LLM matters mainly where no severity exists. No claim is dropped or reworded after the test labels are read.
 
 The thresholds Δc, Δr, k and Δ₄ in the v0.3 hypotheses are fixed on the validation period, after the pilot and before LLM-only runs on the test split, and recorded in the decision log (D-dd63). They cannot wait for LLM-only on test: the cascade is replayed from LLM-only's cached responses, so from that moment its result can be computed, and a threshold set later would not be a prediction.
 
@@ -401,22 +401,40 @@ Point-adjusted F1 is not used: it lets random scores outperform real detectors [
 
 The keyword list was written from general knowledge and is fixed as above; it is not tuned. Exploratory F1 on BGL, on template text: 0.607 on test and 0.812 on the validation period, against 0.280 and 0.820 for routing-only. The rule is not stable: it beats routing-only clearly in one period and is slightly behind it in the other, and adding words such as "warn" and "critical" lowers its test F1 to about 0.30. A variant that skips lines with "corrected" or "correctable" reaches 0.800 on test, but it was found after reading the smoke-test errors; if it is reported, it is marked post hoc.
 
-**Exploratory results behind v0.4.** F1 of gate 2 alone, from scripts outside `evaluation/`; logged runs replace them. No test label was read.
+**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-fca0 (folds), E-0a4e (validation), E-c2a2 and E-f682 (Llama rows). They replace the exploratory table. No test label was read.
 
-| System | 7 folds inside the BGL training period, pooled | BGL validation period | False alarms / misses, validation |
-|---|---|---|---|
-| Routing-only | 0.371 | 0.820 | 275 / 1 |
-| Keyword | 0.745 | 0.844 | 207 / 18 |
-| Severity | 0.906 | 0.962 | 49 / 1 |
-| Qwen alone | 0.678 | 0.949 | 56 / 10 |
-| Qwen, own confidence of at least 0.7 | 0.694 | – | – |
-| Qwen with severity (v0.4 on BGL) | 0.953 | 0.976 | 21 / 10 |
-| Llama alone | 0.658 | 0.807 | – |
-| Llama with severity | 0.664 | 0.807 | – |
-| Two models, no severity (v0.4 without a severity field) | 0.869 | 0.940 | – |
-| Two models with severity | 0.930 | 0.965 | – |
+| System | 7 folds inside the BGL training period, pooled | False alarms / misses, folds | BGL validation period | False alarms / misses, validation |
+|---|---|---|---|---|
+| Routing-only | 0.372 | 2277 / 16 | 0.820 | 275 / 1 |
+| Keyword | 0.746 | 354 / 71 | 0.844 | 207 / 18 |
+| Severity | 0.907 | 106 / 31 | 0.962 | 49 / 1 |
+| Qwen alone | 0.689 | 557 / 38 | 0.944 | 65 / 8 |
+| Qwen, own confidence of at least 0.7 | 0.697 | 494 / 60 | 0.919 | 56 / 46 |
+| Qwen, same model again | 0.687 | 557 / 40 | 0.950 | 56 / 9 |
+| **Qwen with severity (v0.4 on BGL)** | **0.958** | 19 / 39 | **0.970** | 30 / 8 |
+| Llama alone | 0.652 | 14 / 353 | 0.807 | 9 / 197 |
+| Llama with severity | 0.659 | 2 / 353 | 0.807 | 9 / 197 |
+| Two models, no severity (v0.4 without a severity field) | 0.877 | 114 / 64 | 0.944 | 53 / 19 |
+| Two models with severity | 0.941 | 10 / 69 | 0.969 | 18 / 21 |
 
-The LLM's own confidence repairs little: thresholds from 0.5 to 0.9 give 0.687 to 0.738 on the training folds, still below keywords. Against keywords the gain of v0.4 on validation has an interval of [+0.006, +0.320]; against severity it is [−0.001, +0.041]. The two models fail in opposite directions on the training folds: Qwen has 566 false alarms and 46 misses, Llama 11 and 347. The result therefore depends on the model, and averaging was tried only after both had been seen.
+Paired differences in F1, 95% intervals by day:
+
+| Difference | 7 folds | Validation |
+|---|---|---|
+| v0.4 − keyword | +0.211 [+0.087, +0.362] | +0.126 [−0.000, +0.312] |
+| v0.4 − severity | +0.051 [+0.010, +0.118] | +0.009 [−0.005, +0.034] |
+| v0.4 − same model again | +0.270 [+0.061, +0.462] | +0.020 [−0.005, +0.065] |
+| Two models − Qwen alone | +0.188 [+0.014, +0.359] | −0.000 [−0.011, +0.011] |
+| Two models − same model again | +0.189 [+0.015, +0.360] | −0.006 [−0.020, +0.007] |
+| Two models − keyword | +0.130 [+0.041, +0.233] | +0.100 [−0.006, +0.282] |
+
+What the runs say, and what they do not:
+
+- **Asking the same model again repairs nothing on the folds** (0.687 against 0.689), and its own confidence repairs little (0.697). An independent source repairs most of the damage there. On validation Qwen alone already makes few mistakes, so no way of confirming has room to help and no difference is clear except against own confidence.
+- **One wrong stored answer can cost more than all others together.** On the folds a single template, an ASSERT line of idoproxydb, causes 202 of Qwen's 557 false alarms.
+- **The two models fail in opposite directions**: Qwen by false alarms, Llama by misses. The result depends on the model, and averaging was tried only after both had been seen.
+- **The answer depends on which line of a template is asked.** The exploratory scripts asked about the first line in the whole log, the logged runs about the first line in the scored period, as in operation. On validation two of the 466 templates changed their answer (E617, E34). That alone moves 11 windows and lowers F1 from the exploratory 0.976 to 0.970.
+- Both periods served the design (Section 3.6), so only the test split and Thunderbird can confirm these numbers.
 
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
@@ -626,7 +644,7 @@ Why:
 - **The first line rather than the template text.** It is available when the decision is needed and keeps parameter values. Under `fit_on=stream` it is also what the template looks like at that moment.
 - **Three classes rather than two.** Most false alarms of the pilot were problems the machine had corrected or was counting; one such template alone covered 147 of 270. A yes/no question forces them into "failure" or hides real ones. Class B gives them a place.
 - **A second source rather than a second vote.** Asking the same frozen model again repeats its errors. A severity written by the program that logged the line, or a model from another family, can be wrong too, but not for the same reason. H4-T tests this.
-- **Both must agree.** The severity alone flags 49 normal validation windows, the LLM alone 56, both together 21 (exploratory). The price is that a miss of either source is a miss of the method (10 misses against 1 for severity alone).
+- **Both must agree.** The severity alone flags 49 normal validation windows, the LLM alone 65, both together 30. The price is that a miss of either source is a miss of the method (8 misses against 1 for severity alone).
 - **Averaged probabilities where two LLMs are combined.** One model misses, the other over-flags. Agreement of both would inherit every miss, either-or every false alarm. Averaging has no parameter to tune.
 - **Tried and rejected on the training folds (exploratory):** showing the severity in the prompt, and dropping flags of templates that recur often, an idea from Prospector [Zhou et al., 2026]. Real faults on BGL recur too, and F1 fell at every threshold tried.
 - **Not claimed as new:** asking per template and storing the answer (LogPrompt, Photon, LogPipe).
@@ -872,7 +890,7 @@ The largest risk is that the LLM does not remove enough false positives, because
 | R14 | One frequent template decides the result: a wrong state on it mislabels thousands of windows | J or F1 changes sign when one of the five largest groups is left out (Section 4.2) | A = K = 3; only cited templates updated (D-b2fe) | Report results with and without the group, and do not claim a general gain |
 | R15 | The LLM adds nothing over the keyword rule | On the pilot windows, the cascade's F1 is not above the keyword baseline's | None by design: the prompt is not tuned for accuracy | Report it as the answer to RQ1; the RQ4 analysis stands on its own |
 | R16 | The severity rule alone is as good as v0.4 on BGL | Validation interval of the difference already includes 0 | None: the rule and the prompt are frozen | Report H1-S as failed; the claim moves to logs without a severity (Thunderbird) and to the damage measurement |
-| R17 | The answer depends on the model: Llama with severity reaches 0.664 on the training folds, Qwen 0.953 (exploratory) | Model rows of table G | Average two models where there is no severity | Report both models everywhere; do not claim that any LLM will do |
+| R17 | The answer depends on the model: Llama with severity reaches 0.659 on the training folds, Qwen 0.958 | Model rows of table G | Average two models where there is no severity | Report both models everywhere; do not claim that any LLM will do |
 | R18 | Thunderbird has few distinct failing templates, so its result rests on few decisions | Number of new templates with an anomalous line, at evaluation | Rolling folds; counts per template | Report it as a case study; Spirit is the next candidate if the user agrees |
 | R13 | The hosted provider changes the model or its serving | Model name, precision or determinism agreement differs between runs | Log provider, precision and dates per run; run the main experiments in one short period | Re-run the new-template windows of the 3 runs (D-205e); report the difference |
 
