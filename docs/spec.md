@@ -401,21 +401,21 @@ Point-adjusted F1 is not used: it lets random scores outperform real detectors [
 
 The keyword list was written from general knowledge and is fixed as above; it is not tuned. Exploratory F1 on BGL, on template text: 0.607 on test and 0.812 on the validation period, against 0.280 and 0.820 for routing-only. The rule is not stable: it beats routing-only clearly in one period and is slightly behind it in the other, and adding words such as "warn" and "critical" lowers its test F1 to about 0.30. A variant that skips lines with "corrected" or "correctable" reaches 0.800 on test, but it was found after reading the smoke-test errors; if it is reported, it is marked post hoc.
 
-**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-fca0 (folds), E-0a4e (validation), E-c2a2 and E-f682 (Llama rows). They replace the exploratory table. No test label was read.
+**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-f6a3 (folds), E-3463 (validation), E-b31d and E-51bc (Llama rows). They replace the exploratory table. No test label was read.
 
 | System | 7 folds inside the BGL training period, pooled | False alarms / misses, folds | BGL validation period | False alarms / misses, validation |
 |---|---|---|---|---|
 | Routing-only | 0.372 | 2277 / 16 | 0.820 | 275 / 1 |
 | Keyword | 0.746 | 354 / 71 | 0.844 | 207 / 18 |
 | Severity | 0.907 | 106 / 31 | 0.962 | 49 / 1 |
-| Qwen alone | 0.689 | 557 / 38 | 0.944 | 65 / 8 |
-| Qwen, own confidence of at least 0.7 | 0.697 | 494 / 60 | 0.919 | 56 / 46 |
-| Qwen, same model again | 0.687 | 557 / 40 | 0.950 | 56 / 9 |
+| Qwen alone | 0.690 | 553 / 38 | 0.944 | 65 / 8 |
+| Qwen, own confidence of at least 0.7 | 0.695 | 492 / 63 | 0.919 | 56 / 46 |
+| Qwen, same model again | 0.689 | 553 / 40 | 0.950 | 56 / 9 |
 | **Qwen with severity (v0.4 on BGL)** | **0.958** | 19 / 39 | **0.970** | 30 / 8 |
-| Llama alone | 0.652 | 14 / 353 | 0.807 | 9 / 197 |
+| Llama alone | 0.651 | 14 / 353 | 0.807 | 9 / 197 |
 | Llama with severity | 0.659 | 2 / 353 | 0.807 | 9 / 197 |
-| Two models, no severity (v0.4 without a severity field) | 0.877 | 114 / 64 | 0.944 | 53 / 19 |
-| Two models with severity | 0.941 | 10 / 69 | 0.969 | 18 / 21 |
+| Two models, no severity (v0.4 without a severity field) | 0.868 | 106 / 81 | 0.936 | 53 / 29 |
+| Two models with severity | 0.929 | 7 / 86 | 0.961 | 18 / 31 |
 
 Paired differences in F1, 95% intervals by day:
 
@@ -423,17 +423,18 @@ Paired differences in F1, 95% intervals by day:
 |---|---|---|
 | v0.4 − keyword | +0.211 [+0.087, +0.362] | +0.126 [−0.000, +0.312] |
 | v0.4 − severity | +0.051 [+0.010, +0.118] | +0.009 [−0.005, +0.034] |
-| v0.4 − same model again | +0.270 [+0.061, +0.462] | +0.020 [−0.005, +0.065] |
-| Two models − Qwen alone | +0.188 [+0.014, +0.359] | −0.000 [−0.011, +0.011] |
-| Two models − same model again | +0.189 [+0.015, +0.360] | −0.006 [−0.020, +0.007] |
-| Two models − keyword | +0.130 [+0.041, +0.233] | +0.100 [−0.006, +0.282] |
+| v0.4 − same model again | +0.269 [+0.061, +0.460] | +0.020 [−0.005, +0.065] |
+| Two models − Qwen alone | +0.178 [+0.002, +0.345] | −0.008 [−0.034, +0.009] |
+| Two models − same model again | +0.179 [+0.004, +0.346] | −0.014 [−0.041, +0.005] |
+| Two models − keyword | +0.122 [+0.036, +0.226] | +0.092 [−0.022, +0.268] |
 
 What the runs say, and what they do not:
 
-- **Asking the same model again repairs nothing on the folds** (0.687 against 0.689), and its own confidence repairs little (0.697). An independent source repairs most of the damage there. On validation Qwen alone already makes few mistakes, so no way of confirming has room to help and no difference is clear except against own confidence.
-- **One wrong stored answer can cost more than all others together.** On the folds a single template, an ASSERT line of idoproxydb, causes 202 of Qwen's 557 false alarms.
+- **Asking the same model again repairs nothing on the folds** (0.689 against 0.690), and its own confidence repairs little (0.695). An independent source repairs most of the damage there. On validation Qwen alone already makes few mistakes, so confirming has little room to help: severity adds a little, averaging with Llama lowers F1 slightly (neither interval excludes 0).
+- **One wrong stored answer can cost more than all others together.** On the folds a single template, an ASSERT line of idoproxydb, causes 202 of Qwen's 553 false alarms.
 - **The two models fail in opposite directions**: Qwen by false alarms, Llama by misses. The result depends on the model, and averaging was tried only after both had been seen.
 - **The answer depends on which line of a template is asked.** The exploratory scripts asked about the first line in the whole log, the logged runs about the first line in the scored period, as in operation. On validation two of the 466 templates changed their answer (E617, E34). That alone moves 11 windows and lowers F1 from the exploratory 0.976 to 0.970.
+- **Answers near a tie depend on how the server evaluates the prompt.** llama-server reuses tokens of the previous request, which moved probabilities by up to 0.03. A first set of runs (E-fca0, E-0a4e) let it. The runs above start every request from one saved state, so an answer no longer depends on the order of the questions (40 lines in two orders: equal on both models). The change was made for speed and repeatability, after both sets of labels had been read. The v0.4 row on BGL did not move; the two-model row went from 0.877 to 0.868 on the folds and from 0.944 to 0.936 on validation. Differences of 0.01 between rows with Llama therefore mean little.
 - Both periods served the design (Section 3.6), so only the test split and Thunderbird can confirm these numbers.
 
 Rules for reported numbers:
