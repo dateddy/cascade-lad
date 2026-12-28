@@ -259,11 +259,6 @@ def run(
         pd.DataFrame(rows).to_parquet(run_dir / "answers.parquet", index=False)
     source = {"spans": spans, "cost": cost, "servers": servers,
               "prompt": cfg["llm"]["prompt"]["version"]}  # fmt: skip
-    if answers_only:
-        # The answers are in the cache; a later run with the labels asks nothing.
-        stored = {"answers": len(rows), "templates": sum(len(f.asked) for f in made)}
-        return _write_metrics({**stored, **source}, run_dir, logger)
-
     keyword_re = re.compile("|".join(map(re.escape, tg["keywords"])), re.IGNORECASE)
     preds: dict[str, list[np.ndarray]] = {rule: [] for rule in rules}
     flagged: dict[str, list] = {rule: [] for rule in rules}
@@ -299,6 +294,11 @@ def run(
             **pooled,
         }
     ).to_parquet(run_dir / "predictions.parquet", index=False)
+
+    if answers_only:
+        # Fixed before a later run opens the labels; its calls all come from the cache.
+        stored = {"answers": len(rows), "templates": sum(len(f.asked) for f in made)}
+        return _write_metrics({**stored, **source}, run_dir, logger)
 
     metrics = _evaluate(cfg, period, made, preds, pooled, flagged, numbers, logger)
     return _write_metrics({**metrics, **source}, run_dir, logger)

@@ -198,7 +198,9 @@ def test_answers_only_keeps_no_label_after_the_training_period(tmp_path):
     metrics = run(cfg, out, LOG, models())
     assert "rows" not in metrics and "damage" not in metrics
     assert metrics["templates"] == 3  # window 6, 7 and 8; 9 repeats the template of 6
-    assert sorted(p.name for p in out.iterdir()) == ["answers.parquet", "metrics.json"]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "answers.parquet", "metrics.json", "predictions.parquet",
+    ]  # fmt: skip
 
 
 def test_answers_only_does_not_depend_on_later_labels(tmp_path):
@@ -213,6 +215,10 @@ def test_answers_only_does_not_depend_on_later_labels(tmp_path):
     run(cfg, run_dir(tmp_path, "flipped"), LOG, models())
     before, after = (pd.read_parquet(tmp_path / d / "answers.parquet") for d in ("run", "flipped"))
     pd.testing.assert_frame_equal(before, after)
+    stored, flipped = (
+        pd.read_parquet(tmp_path / d / "predictions.parquet") for d in ("run", "flipped")
+    )
+    pd.testing.assert_frame_equal(stored, flipped)
 
 
 def test_stored_answers_serve_the_evaluation(tmp_path):
@@ -223,6 +229,10 @@ def test_stored_answers_serve_the_evaluation(tmp_path):
     metrics = run(cfg, run_dir(tmp_path, "scored"), LOG, fakes)
     assert not fakes["main"].asked and not fakes["second"].asked
     assert metrics["rows"]["routing"]["tp"] == 1  # window 8
+    stored, scored = (
+        pd.read_parquet(tmp_path / d / "predictions.parquet") for d in ("run", "scored")
+    )
+    pd.testing.assert_frame_equal(stored, scored)
 
 
 def test_known_until_ignores_templates_between_it_and_the_span(tmp_path):
