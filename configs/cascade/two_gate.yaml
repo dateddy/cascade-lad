@@ -1,0 +1,24 @@
+# @package cascade
+# S9-1 to S9-7 (spec 3.5 and 4.4, D-b3bb): the two-gate cascade and the registry policy grid.
+rho: 0.01  # gate-1 flag rate; must equal the target of the threshold policy
+main: k3_a3  # fixed before the grid was run
+on_missing_gate1: keep_flag  # D-2124: a flagged gate-1 window without a verdict keeps its alert
+policies:
+  k1_a1: {registry: true, k: 1, a: 1, u: 3, cited_only: true, cache: true}
+  k1_a3: {registry: true, k: 1, a: 3, u: 3, cited_only: true, cache: true}
+  k1_a5: {registry: true, k: 1, a: 5, u: 3, cited_only: true, cache: true}
+  k3_a1: {registry: true, k: 3, a: 1, u: 3, cited_only: true, cache: true}
+  k3_a3: {registry: true, k: 3, a: 3, u: 3, cited_only: true, cache: true}
+  k3_a5: {registry: true, k: 3, a: 5, u: 3, cited_only: true, cache: true}
+  k5_a1: {registry: true, k: 5, a: 1, u: 3, cited_only: true, cache: true}
+  k5_a3: {registry: true, k: 5, a: 3, u: 3, cited_only: true, cache: true}
+  k5_a5: {registry: true, k: 5, a: 5, u: 3, cited_only: true, cache: true}
+  k3_a3_all_open: {registry: true, k: 3, a: 3, u: 3, cited_only: false, cache: true}
+  no_registry: {registry: false, k: null, a: null, u: null, cited_only: null, cache: true}
+  k3_a3_no_cache: {registry: true, k: 3, a: 3, u: 3, cited_only: true, cache: false}
+  no_registry_no_cache: {registry: false, k: null, a: null, u: null, cited_only: null, cache: false}
+cost_grid:  # table cell: policy whose calls it reports
+  registry_cache: k3_a3
+  registry_no_cache: k3_a3_no_cache
+  no_registry_cache: no_registry
+  no_registry_no_cache: no_registry_no_cache

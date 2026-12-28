@@ -589,3 +589,58 @@ Why: User 2026-12-28 allowed it explicitly.
 ## D-87b3 · 2026-12-28 · llm · claude/project-thread-j1f3vh
 v0.4 runs Qwen3.5-9B and Llama 3.1 8B locally as Q4_K_M GGUF files pinned by SHA-256, on CPU with llama.cpp.
 Why: User 2026-12-28 chose this over more OpenRouter budget: free, repeatable, and the exploratory numbers come from these files.
+## D-2124 · 2026-12-25 · cascade · feat/stage-9-cascade
+A gate-1 flagged window without a stored verdict keeps its alert, as in routing-only (on_missing_gate1: keep_flag). It is counted as unverified and as a call the cascade needs, without tokens. A missing verdict at gate 2 is always an error.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. No new LLM call; 39/39/38 windows per detector seed on the validation period, 78 distinct, the same in both systems.
+
+## D-86eb · 2026-12-25 · llm · feat/stage-9-cascade
+The verifier runner may send calls in parallel: verify.max_workers, default 1, 8 for LLM-only on BGL test. Records stay in window order. The run index of D-205e enters the cache key only from run 2 on and is never sent to the provider.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. The pilot sent 750 calls in about 38 minutes, so 9,497 windows one by one would take about 8 hours.
+
+## D-225d · 2026-12-25 · cascade · feat/stage-9-cascade
+Stage 9 module places: verifiers/registry.py, verifiers/judgements.py (verdict to cited lines), methods/cascade.py (pure rules: routing, gate 1, replay), methods/llm_only.py, methods/cascade_run.py (loads data and writes files, no label), evaluation/cascade_eval.py (the only place where cascade decisions meet labels), scripts/replay_cascade.py, scripts/evaluate_cascade.py.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. cascade.py stays small enough to review line by line; same label boundary as the pilot.
+
+## D-4e6e · 2026-12-25 · cascade · feat/stage-9-cascade
+Gate-2 cache with several new templates: a window hits when any open e in N(S) has (e, n(S)) stored; the verdict judged first is used, and it is stored under every open e. Windows with the same n(S) and different text share the first verdict; those whose own verdict differs are counted.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. The verdict is about the whole window. No effect on the pilot: windows of equal n(S) have equal N(S) there.
+
+## D-bc51 · 2026-12-25 · cascade · feat/stage-9-cascade
+A cached verdict keeps its citations as line offsets in the window, not as prompt line numbers. Gate 1 and gate 2 have separate caches. A format error is not cached.
+Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. On the pilot 2 groups of equal n(S) collapse repeated lines differently, so prompt line numbers do not align.
+
+## D-6e33 · 2026-12-25 · scope · feat/stage-9-cascade
+Step 4 files are written while step 3 is open: src/cascadelad/methods/cascade.py, src/cascadelad/methods/llm_only.py, tests/test_cascade.py, tests/test_llm_only.py
+Why: The approved Stage 9 plan runs these steps in parallel; every file is listed in its step, and the scope check only allows files up to the first unticked step.
+
+## D-89a6 · 2026-12-25 · scope · feat/stage-9-cascade
+Step 6 files are written while step 5 is open: src/cascadelad/evaluation/cascade_eval.py, scripts/evaluate_cascade.py, configs/experiment/evaluate_replay_bgl_val.yaml, tests/test_cascade_eval.py
+Why: The approved Stage 9 plan runs these steps in parallel; every file is listed in its step, and the scope check only allows files up to the first unticked step.
+
+## D-7c42 · 2026-12-25 · evaluation · feat/stage-9-cascade
+Hypothesis thresholds, fixed before any LLM-only run on test: delta-c = 0.34 (Spec_flag at least), delta-r = 0.03 (recall lost at most), k = 10 (LLM-only to cascade, for LLM calls and for input tokens, both), delta-4 = 0.05 (gain in J, A = 3 over A = 1, on new-template windows). Closes Q5.
+Why: User 2026-12-25 agreed. delta-c and delta-r are the keyword rule on validation, rounded (107/314 cleared, 17/627 lost; E-d7a5): the LLM must match a rule that needs no call. k is below the 27 seen in calls (4747/174; E-1628) as test has more new-template windows. delta-4 is a judgment, not derived.
+
+## D-1256 · 2026-12-25 · evaluation · feat/stage-9-cascade
+How H1, H2 and H4 are judged on test: the mean over the 3 replicates is compared with the threshold. For H4 and for the F1 part of H1 (cascade minus keyword rule), the lower bound of the paired 95% interval must also be above 0.
+Why: User 2026-12-25 agreed, with the thresholds. On validation (E-d7a5) the main policy has Spec_flag 0.016, recall lost 0.002, gain in J 0.0145 [0.0026, 0.0582] and F1 0.043 below the keyword rule, so H1 and H4 are expected to fail on test; recorded as a prediction before the test result.
+
+## D-c84d · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+Test labels are opened once, after LLM runs 2 and 3 on the new-template test windows and the three label-free replays exist. No evaluation on replicate 1 alone.
+Why: User 2026-12-27, before any test label met a verdict. Keeps the single test evaluation of invariant 5(b), and runs 2 and 3 are made without knowing the result.
+
+## D-d213 · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+Where a rule asks for a 95% lower bound above 0 (H4, the F1 part of H1, the minimum bar of spec 4.6), the bound must be above 0 in each of the three replicates, and the mean difference above 0 too. Makes D-1256 precise.
+Why: User 2026-12-27, before any test label met a verdict. Stricter than one interval for the mean difference, and it needs no new formula.
+
+## D-d2ec · 2026-12-27 · evaluation · feat/stage-9-bgl-test
+The rules that judge H1, H2, H4 and the minimum bar, and the agreement between LLM runs, are pure functions in the new module src/cascadelad/evaluation/replicates.py. One replay run per replicate; cascade_eval joins them.
+Why: User 2026-12-27 agreed to the module: short enough to review line by line, while cascade_eval.py already has 912 lines.
+
+## D-6040 · 2026-12-28 · scope · feat/stage-9-bgl-test
+AGENTS.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
+Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan
+
+## D-a051 · 2026-12-28 · scope · feat/stage-9-bgl-test
+CLAUDE.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
+Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan

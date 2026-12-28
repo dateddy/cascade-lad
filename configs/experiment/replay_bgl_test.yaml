@@ -1,0 +1,35 @@
+# @package _global_
+# S9-8 and S9-9: one replicate of the cascade replayed over the BGL test split, under every policy
+# of the grid. Replicate s pairs detector seed s with LLM run s + 1 (D-205e): the default is
+# seed 0 with LLM run 1. For s = 1 and 2 give gate_baselines.seeds=[s] and
+# cascade_run.repeat_run=<LLM run s + 1> on the command line. No LLM call and no label.
+# Dataset, parser, split, vocab and model equal gate_baselines_bgl_test.
+defaults:
+  - /gate_baselines: default
+  - /cascade: two_gate
+  - /llm/prompt: v2
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /model: deeplog
+
+note: replay_bgl_test
+
+model:
+  end_token: false  # fixed windows: their end is artificial (D-a402)
+
+gate_baselines:
+  period: test
+  seeds: [0]
+  source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}
+  parsed_key: 32c95664ecf2a847  # full parse, data/parsed/<key>
+  ci_unit: day
+  expected: {n_windows: 4941, new_id: 4897, widened_only: 44}
+
+cascade_run:  # run names under paths.runs_dir
+  verify_run: 2026-12-25_bgl_verify_test_seed0  # LLM run 1, every test window
+  baseline_run: 2026-12-25_bgl_gate_baselines_test_seed012
+  expected_judgements: 9497  # verdicts of the verify run; any other count stops the run
+  repeat_run: null  # LLM run 2 or 3; its verdicts replace run 1 on the new-template windows
+  expected_repeat: 4941
