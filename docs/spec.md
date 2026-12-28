@@ -483,7 +483,7 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
 - The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
 
-**Result on BGL test** (table G, run E-3e7d, 2026-12-28, labels read once, full numbers in `results/bgl_test_v04/table_g.json`; E-3645 gives the same v0.4 rows on another machine). 9,497 windows on 61 days, 805 of them anomalous.
+**Result on BGL test** (table G, run E-3e7d, 2026-12-28; full numbers in `results/bgl_test_v04/table_g.json`). The labels were read by two runs: E-3e7d scored every system, and E-3645, minutes later, gave the counts per template and the list of wrong templates, which table G does not hold. Both used the same stored predictions (identical files) and frozen code; nothing changed between them, and the window rows of v0.4 are equal. 9,497 windows on 61 days, 805 of them anomalous.
 
 | System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 31 / false alarms of 632 |
 |---|---|---|---|---|---|
