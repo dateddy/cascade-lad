@@ -458,6 +458,24 @@ Two models − same model again: −0.016 [−0.062, −0.001]; two models − k
 
 **Thunderbird, lines 160M–170M: fixed before any result on it (D-48c6).** The same frozen parts and the same folds are run once on the slice of the reference papers. The v0.4 row is again "two models", and the same paired differences are read. Both slices are reported side by side. H4-T stays failed on Thunderbird whatever this slice shows, because the slice was chosen after the first result was known; it only says whether the failure depends on the slice. Known beforehand: the number of alert lines (4,937) and the window counts published for it.
 
+**Result on lines 160M–170M** (run E-8c4a, 2026-12-28, labels read once). 70,000 scored windows on 8 days, 539 of them anomalous.
+
+| System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 20 / false alarms of 3,547 |
+|---|---|---|---|---|---|
+| Routing-only | 0.024 | 1.000 | 0.046 [0.012, 0.227] | 22331 / 0 | 20 / 3547 |
+| Keyword | 0.047 | 0.974 | 0.089 [0.013, 0.686] | 10709 / 14 | – |
+| Qwen alone | 0.063 | 0.980 | 0.118 [0.022, 0.534] | 7886 / 11 | 15 / 310 |
+| Qwen, own confidence of at least 0.7 | 0.222 | 0.980 | **0.361** [0.118, 0.826] | 1855 / 11 | 14 / 151 |
+| Qwen, same model again | 0.041 | 0.980 | 0.078 [0.013, 0.534] | 12412 / 11 | – |
+| Two models (v0.4 without a severity field) | 0.137 | 0.874 | 0.237 [0.050, 0.779] | 2958 / 68 | 13 / 159 |
+
+Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119 [+0.022, +0.335]; − keyword: +0.148 [−0.037, +0.266]; − own confidence: −0.124 [−0.491, +0.256].
+
+- **The failure of the first slice depends on the slice.** Here gate 2 sees every anomalous window (routing-only misses none), and two models beat the same model again with an interval above 0. As fixed beforehand, H4-T still counts as failed on Thunderbird; the two slices disagree.
+- **A second model is not better than the first model's own confidence, on either slice.** Per template the two rules are nearly equal here (13 / 159 against 14 / 151), and on the first slice own confidence is better (23 / 58 against 16 / 51). Own confidence needs one LLM instead of two. The claim for logs without a severity must therefore be limited to "better than asking the same model again on one of two slices".
+- **Precision is low because a few flagged templates return in many windows.** One InfiniBand message (E2755) causes 1,836 of the 2,958 false-alarm windows of two models, and "rpc.statd startup failed" 528. Several of these lines read as real faults ("Failed to bring port to ACTIVE", "mount to NFS server 'panfs1' failed: server is down") that the administrators did not label as alerts. This is an observation after the labels were read, not a correction of the numbers.
+- **The intervals are wide:** 8 days and 20 faulty templates (risk R18).
+
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
