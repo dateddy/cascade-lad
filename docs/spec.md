@@ -483,14 +483,14 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
 - The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
 
-**Result on BGL test** (table G, run E-3e7d, 2026-12-28, labels read once; E-3645 gives the same v0.4 rows on another machine). 9,497 windows on 61 days, 805 of them anomalous.
+**Result on BGL test** (table G, run E-3e7d, 2026-12-28, labels read once, full numbers in `results/bgl_test_v04/table_g.json`; E-3645 gives the same v0.4 rows on another machine). 9,497 windows on 61 days, 805 of them anomalous.
 
 | System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 31 / false alarms of 632 |
 |---|---|---|---|---|---|
 | Routing-only | 0.163 | 1.000 | 0.280 [0.129, 0.598] | 4136 / 0 | 31 / 632 |
 | Keyword | 0.441 | 0.995 | 0.611 [0.484, 0.745] | 1016 / 4 | – |
-| Severity | 0.904 | 0.999 | 0.949 [0.918, 0.971] | 85 / 1 | 31 / 594 |
-| Qwen alone | 0.414 | 0.998 | 0.586 [0.482, 0.703] | 1135 / 2 | 30 / 52 |
+| Severity | 0.904 | 0.999 | 0.949 [0.917, 0.971] | 85 / 1 | 31 / 594 |
+| Qwen alone | 0.414 | 0.998 | 0.585 [0.482, 0.703] | 1135 / 2 | 30 / 52 |
 | Qwen, own confidence of at least 0.7 | 0.587 | 0.980 | 0.734 [0.629, 0.854] | 555 / 16 | 28 / 31 |
 | Qwen, same model again | 0.506 | 0.998 | 0.671 [0.548, 0.820] | 784 / 2 | – |
 | Two models, no severity | 0.623 | 0.922 | 0.743 [0.597, 0.912] | 450 / 63 | 27 / 27 |
