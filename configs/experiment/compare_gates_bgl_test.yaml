@@ -1,0 +1,29 @@
+# @package _global_
+# S11-10, table G: every system on the BGL test split from stored predictions. READS THE TEST LABELS,
+# once (user's yes: D-ad4d). Give the three replays of replay_bgl_test, all with LLM run 1 (D-2dfb),
+# in the order of the seeds: gate_comparison.replay_runs=[<seed 0>,<seed 1>,<seed 2>]
+defaults:
+  - /gate_baselines: default
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+note: compare_gates_bgl_test
+
+gate_baselines:
+  period: test
+  ci_unit: day  # D-76fa
+  ci_metrics: [precision, recall, f1]
+
+gate_comparison:
+  gate_dir: results/bgl_test_v04  # answers_only run, committed before the labels were opened
+  replay_runs: ???
+  baseline_run: 2026-12-25_bgl_gate_baselines_test_seed012
+  source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}
+  main: llm_severity  # the v0.4 row on BGL (spec 4.3)
+  # H1-T and the minimum bar, H1-S, H2-T, H4-T, then the other rows of table G
+  paired_against: [routing, keyword, detector_only, always_anomaly, unseen_sequence, severity, cascade_v03, same_model, none, own_confidence, two_models, llm_only]
+  pairs:
+    - [two_models, same_model]
+    - [two_models, own_confidence]
