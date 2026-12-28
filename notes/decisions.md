@@ -657,3 +657,7 @@ Why: The user merged PR 6 after the request to review it line by line before Thu
 ## D-48c6 · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
 Gate 2 is also run once on lines 160,000,001 to 170,000,000 of Thunderbird, the slice of Guan et al. (2025). Prompt, models, rules, folds and metrics stay as frozen in D-222a. Both slices are reported side by side. H4-T stays failed on Thunderbird whatever this slice shows; the second slice only says whether the failure depends on the slice.
 Why: User 2026-12-28 (decision card), after the result on the first 10M lines was known. The spec had named the wrong lines as the papers' slice. Before this decision only the number of alert lines per 10M block had been counted on the new slice.
+
+## D-ad4d · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
+The BGL test labels are opened now, once, for every system: v0.4 (stored answers E-9f5e) and the v0.3 row (LLM run 1, D-2dfb). After this BGL test is no longer fresh evidence for any changed method.
+Why: User 2026-12-28 (decision card), after the result on both Thunderbird slices. The v0.4 row on BGL uses severity and does not depend on the part that is weak on Thunderbird.

@@ -476,6 +476,12 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - **Precision is low because a few flagged templates return in many windows.** One InfiniBand message (E2755) causes 1,836 of the 2,958 false-alarm windows of two models, and "rpc.statd startup failed" 528. Several of these lines read as real faults ("Failed to bring port to ACTIVE", "mount to NFS server 'panfs1' failed: server is down") that the administrators did not label as alerts. This is an observation after the labels were read, not a correction of the numbers.
 - **The intervals are wide:** 8 days and 20 faulty templates (risk R18).
 
+**BGL test, fixed before the labels are opened (D-ad4d).** All systems of table G are scored in one run (`scripts/compare_gates.py`) from predictions stored without test labels; those of v0.4 are committed in `results/bgl_test_v04/`.
+
+- The v0.4 row is `llm_severity`: Qwen's first answer confirmed by FATAL or FAILURE. It is gate 2 alone, as in the tables above. Gate 1 is not run behind it, because known-template windows hold at most 9 of the 805 anomalous test windows, and none once widened templates count as new (Section 2). Windows without a new template are therefore labelled normal, which can only cost recall.
+- "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
+- The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
+
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
