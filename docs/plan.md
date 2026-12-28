@@ -14,7 +14,7 @@ These decisions come from the literature review (Le & Zhang 2022, LogLLM 2025, R
 
 | Topic | Decision |
 |---|---|
-| Datasets | HDFS_v1 (session), BGL (main benchmark). Thunderbird dropped in spec v0.3 (D-086d) |
+| Datasets | HDFS_v1 (session), BGL (main benchmark), Thunderbird first 10M lines (gate 2 only, spec v0.4) |
 | Grouping | HDFS: session by `block_id`. BGL / Thunderbird: fixed 100-line, non-overlapping windows |
 | Window label | Anomalous if it contains at least one anomalous line; per-line labels are kept |
 | Split | Chronological train / val / test. Test = last 20%, so BGL test matches Le & Zhang and LogLLM (≈ 9,427 windows, 817 anomalies). HDFS also runs in `random` mode for comparison with published numbers |
@@ -219,6 +219,24 @@ The three DeepLog BGL runs already hold `scores.parquet` with val and test rows 
 - **S9-10** (Recorded check, required) A2′ on BGL (D-c7a2): train with `drop_train_anomalies: false` (3 seeds), rebuild the vocabulary, switch the filter off, and run routing-only and the cascade. Reported as the dirty-train ablation, never as the main result (invariant 3). Every run goes through `ex`; tables via `aggregate_results.py`.
 - The user has reviewed `registry.py` and the routing and replay code in `cascade.py` line by line.
 
+## Stage 11: Template-level gate 2 (spec v0.4) and Thunderbird
+Runs before Stage 10; its results are the main results of the thesis, and Stage 9 provides the comparison row. Spec 3.5.1 is the reference for every rule.
+
+**Files:** `verifiers/severity.py` (severity per line, read outside `data/` so that no processed cache key changes), `verifiers/template_judge.py` and a new prompt version (three classes, one token, log-probabilities), `methods/template_gate.py` (confirmation rules and window labels), the severity rule in `methods/gate_baselines.py`, `evaluation/rolling.py` (rolling folds), `data/loaders/thunderbird.py` with `.tar.gz` download and a 10M-line slice, configs for the two local models.
+
+**Done when:**
+- **S11-1** Severity: the reader returns one value per line of the standard frame, in its order (test with lines out of time order and equal timestamps); a dataset without the field is an error, never an empty column.
+- **S11-2** Severity rule: unit tests for FATAL, FAILURE, ERROR and a widened template; the row is written by the same code as the keyword row.
+- **S11-3** Judge: each new template causes exactly one call, on its first line; the prompt holds neither the severity nor a hint that the template is new; probabilities are rescaled over A, B and C; ties go to A; an answer without A, B or C is a format error and flags the template.
+- **S11-4** Confirmation rules (none, own confidence, same model again, second model, severity, both): one fixture per rule; no rule takes a label argument.
+- **S11-5** Causality: the label of a window does not change when any later line changes (test by truncating the log).
+- **S11-6** Local model: a weight file with another SHA-256 stops the run; 50 templates asked twice give the same answer.
+- **S11-7** Rolling folds: known templates of a part come only from normal windows of earlier parts (leakage test).
+- **S11-8** Thunderbird: archive checked by md5; the slice holds the first 10,000,000 lines; the line count matches spec 5.2; no BGL or HDFS cache key changes.
+- **S11-9** (Recorded checks) Training folds and validation re-run through `ex`; they replace the exploratory table in spec 4.3. Then prompt, models, rules and code are frozen in one commit.
+- **S11-10** (Recorded checks) Answers for BGL test and Thunderbird stored before a label is joined; then tables G and H, once. BGL test labels only with the user's explicit yes (D-c84d).
+- The user has reviewed the diff of the confirmation rules, the rolling folds and the severity rule line by line.
+
 ## Stage 10: Analysis and demo
 - RQ4 table: new-template windows per registry policy (false positives cleared, anomalies lost, J); registry statistics; windows decided wrongly by a settled state.
 - Error analysis of LLM decisions (spec 9.2, item 3). Template label purity is computed here, after all runs, never used to design anything.
@@ -231,7 +249,7 @@ The three DeepLog BGL runs already hold `scores.parquet` with val and test rows 
 ## Later or dropped
 1. ~~Retrieval of normal context (RQ3).~~ Dropped in spec v0.3 (D-086d).
 2. ~~Robustness by injection (LogRobust-style edits).~~ Dropped in spec v0.3; RQ4 uses natural drift on BGL.
-3. ~~Thunderbird; LLM size ablation; LLM-only on HDFS.~~ Dropped in spec v0.3.
+3. ~~LLM size ablation; LLM-only on HDFS.~~ Dropped in spec v0.3. Thunderbird returned in spec v0.4 (Stage 11).
 4. **Baselines under our protocol:** LogPrompt (spec Q12); RAPID with a label-free threshold, or cite its reported 0.548 on BGL.
 5. **LogBERT:** cite from LogLLM instead of running, unless time remains.
 6. **Ablations if time allows:** Drain `fit_on=train`, second parser (Spell or IPLoM), OR routing rule, verifier input, reasoning.

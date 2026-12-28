@@ -573,3 +573,19 @@ Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before t
 ## D-bb50 · 2026-12-25 · scope · feat/stage-8-pilot
 Merged from feat/gate-baseline-tables, outside the Stage 8 plan: configs/aggregate.yaml, results/tables/bgl.md, results/tables/hdfs.md, src/cascadelad/evaluation/aggregate.py, tests/test_aggregate.py, tests/test_aggregate_config.py, tests/test_aggregate_script.py
 Why: User 2026-12-25 approved the separate plan for the S8-9 result tables and asked to merge that branch into feat/stage-8-pilot (2617580).
+
+## D-14b6 · 2026-12-28 · method · claude/project-thread-j1f3vh
+Spec v0.4: gate 2 asks the LLM once per new template (first line, classes A/B/C) and flags it only if the recorded severity is FATAL or FAILURE; without a severity field the probabilities of two LLMs are averaged. The v0.3 cascade stays as a comparison row.
+Why: User 2026-12-28 approved v0.4. The pilot's window verdicts were 896 of 902 anomalous (D-30a9); exploratory F1 on the training folds 0.953 against 0.745 for keywords and 0.906 for severity alone.
+
+## D-8295 · 2026-12-28 · data · claude/project-thread-j1f3vh
+Thunderbird (first 10M lines) returns for gate 2, scored on rolling folds; nothing is chosen on its labels.
+Why: User 2026-12-28 approved it with v0.4. BGL is the only log with a severity field here, and the 20% test split of Thunderbird holds only about 29 anomalous windows.
+
+## D-7b43 · 2026-12-28 · protocol · claude/project-thread-j1f3vh
+Labels inside the train period may be used to choose the LLM question, its unit and the confirmation rule. Invariant 5 in AGENTS.md is extended; detectors, thresholds, validation and test are unchanged.
+Why: User 2026-12-28 allowed it explicitly.
+
+## D-87b3 · 2026-12-28 · llm · claude/project-thread-j1f3vh
+v0.4 runs Qwen3.5-9B and Llama 3.1 8B locally as Q4_K_M GGUF files pinned by SHA-256, on CPU with llama.cpp.
+Why: User 2026-12-28 chose this over more OpenRouter budget: free, repeatable, and the exploratory numbers come from these files.
