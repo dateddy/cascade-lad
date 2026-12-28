@@ -574,6 +574,21 @@ Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before t
 Merged from feat/gate-baseline-tables, outside the Stage 8 plan: configs/aggregate.yaml, results/tables/bgl.md, results/tables/hdfs.md, src/cascadelad/evaluation/aggregate.py, tests/test_aggregate.py, tests/test_aggregate_config.py, tests/test_aggregate_script.py
 Why: User 2026-12-25 approved the separate plan for the S8-9 result tables and asked to merge that branch into feat/stage-8-pilot (2617580).
 
+## D-14b6 · 2026-12-28 · method · claude/project-thread-j1f3vh
+Spec v0.4: gate 2 asks the LLM once per new template (first line, classes A/B/C) and flags it only if the recorded severity is FATAL or FAILURE; without a severity field the probabilities of two LLMs are averaged. The v0.3 cascade stays as a comparison row.
+Why: User 2026-12-28 approved v0.4. The pilot's window verdicts were 896 of 902 anomalous (D-30a9); exploratory F1 on the training folds 0.953 against 0.745 for keywords and 0.906 for severity alone.
+
+## D-8295 · 2026-12-28 · data · claude/project-thread-j1f3vh
+Thunderbird (first 10M lines) returns for gate 2, scored on rolling folds; nothing is chosen on its labels.
+Why: User 2026-12-28 approved it with v0.4. BGL is the only log with a severity field here, and the 20% test split of Thunderbird holds only about 29 anomalous windows.
+
+## D-7b43 · 2026-12-28 · protocol · claude/project-thread-j1f3vh
+Labels inside the train period may be used to choose the LLM question, its unit and the confirmation rule. Invariant 5 in AGENTS.md is extended; detectors, thresholds, validation and test are unchanged.
+Why: User 2026-12-28 allowed it explicitly.
+
+## D-87b3 · 2026-12-28 · llm · claude/project-thread-j1f3vh
+v0.4 runs Qwen3.5-9B and Llama 3.1 8B locally as Q4_K_M GGUF files pinned by SHA-256, on CPU with llama.cpp.
+Why: User 2026-12-28 chose this over more OpenRouter budget: free, repeatable, and the exploratory numbers come from these files.
 ## D-2124 · 2026-12-25 · cascade · feat/stage-9-cascade
 A gate-1 flagged window without a stored verdict keeps its alert, as in routing-only (on_missing_gate1: keep_flag). It is counted as unverified and as a call the cascade needs, without tokens. A missing verdict at gate 2 is always an error.
 Why: User 2026-12-25 accepted it in the Stage 9 plan review, before any cascade replay was seen. No new LLM call; 39/39/38 windows per detector seed on the validation period, 78 distinct, the same in both systems.
@@ -629,3 +644,8 @@ Why: the user asked to update agent-kit to its latest version; not part of the S
 ## D-a051 · 2026-12-28 · scope · feat/stage-9-bgl-test
 CLAUDE.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
 Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan
+
+## D-2dfb · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
+The v0.3 cascade on BGL test is evaluated on LLM run 1 only; runs 2 and 3 are not completed, and the partial run 2 is not used. Detector seeds stay 3. BGL test labels stay closed until v0.4 is frozen, its test answers are stored and the user says yes; they are then opened once for every system.
+Why: User 2026-12-28 (decision card), closes Q16. v0.3 is only a comparison row since v0.4, and more runs need a larger OpenRouter budget. Replaces, for v0.3, the three LLM runs of D-205e; the thesis states that this row has no spread between LLM runs.
+Supersedes: D-c84d

@@ -1,0 +1,20 @@
+# @package _global_
+# S11-10: gate 2 on rolling folds over the first 10M lines of Thunderbird, which records no severity.
+# Run once, after the prompt, models, rules and code are frozen: nothing may be chosen on it.
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: thunderbird
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_thunderbird_folds
+
+template_gate:
+  name: rolling folds, Thunderbird 10M
+  limit: null
+  folds: {n_parts: 10, n_history: 3}
+  rules: [routing, keyword, none, own_confidence, same_model, two_models]

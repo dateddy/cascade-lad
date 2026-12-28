@@ -1,0 +1,21 @@
+# @package _global_
+# S11-9: gate 2 on the BGL validation period. Not fresh evidence for v0.4 (spec 3.6, A3). No label of
+# a test window is kept (limit).
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /severity: bgl
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_bgl_val
+
+template_gate:
+  name: BGL validation period
+  start: 33235
+  limit: 37982  # first test window
+  rules: [routing, keyword, severity, none, own_confidence, same_model, two_models, llm_severity, two_models_severity]

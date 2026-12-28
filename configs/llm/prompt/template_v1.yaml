@@ -1,0 +1,17 @@
+# @package llm.prompt
+# Template prompt v1 (spec v0.4, 6.3): one log line, three classes, one letter. The wording was chosen
+# on the BGL training period and is frozen (2026-12-28). Do not edit: a change is a new version.
+# It never mentions the severity, or that the message is new.
+version: template_v1
+frozen: true
+system: You are an experienced system operator who reviews log messages of a supercomputer.
+user: |-
+  Classify this message.
+  A: a fault that stopped or broke something (crash, failed or aborted operation, lost connection, uncorrected hardware error)
+  B: a problem that the system corrected, is handling or merely counts, or a detail line of a dump
+  C: routine status, progress or configuration, or a mistake in a user's own job
+  Answer with one letter.
+  Message: {line}
+max_chars: 400  # longer lines are cut
+empty_line: (empty)  # shown for a line without content
+classes: [A, B, C]  # fault, handled, routine
