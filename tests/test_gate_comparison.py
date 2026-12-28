@@ -19,6 +19,8 @@ Y = np.array([1, 0, 1, 0] * 3)
 ROUTING = np.array([1, 1, 1, 0] * 3)
 KEYWORD = np.array([1, 1, 0, 0] * 3)
 CASCADE = {0: np.array([1, 0, 0, 0] * 3), 1: np.array([1, 1, 0, 0] * 3), 2: ROUTING}
+# window 3 has no new template, but gate 1 flags it
+GATE1 = np.maximum(ROUTING, [0, 0, 0, 1] + [0] * 8)
 RULES = ("severity", "none", "own_confidence", "same_model", "two_models", "two_models_severity")
 LOG = logging.getLogger("cascadelad.test")
 
@@ -42,7 +44,7 @@ def world(tmp_path, monkeypatch):
         source.mkdir()
         pd.DataFrame(
             {"group_id": IDS, "timestamp": TIMES, "keyword": KEYWORD,
-             f"routing_only_seed{seed}": ROUTING}
+             "n_new": ROUTING, "widened_only": False, f"routing_only_seed{seed}": GATE1}
         ).to_parquet(path / "windows.parquet", index=False)  # fmt: skip
         parts = {"k3_a3": CASCADE[seed], "other": 1 - Y, "llm_only": KEYWORD}
         pd.concat(
@@ -91,6 +93,7 @@ def test_rows_hand_values_and_one_label_read(world):
     assert (out["n_windows"], out["n_anomalous"], out["n_days"]) == (12, 6, 3)
     assert [counts(r) for r in out["rows"]["llm_severity"]] == [(6, 0, 0)]
     assert [counts(r) for r in out["rows"]["routing"]] == [(6, 3, 0)]
+    assert [counts(r) for r in out["rows"]["routing_gate1"]] == [(6, 4, 0)]
     assert [counts(r) for r in out["rows"]["cascade_v03"]] == [(3, 0, 3), (3, 3, 3), (6, 3, 0)]
     assert [counts(r) for r in out["rows"]["always_anomaly"]] == [(6, 6, 0)]
     assert out["llm_calls"] == {
@@ -122,7 +125,7 @@ def set_json(path, **values):
     ("breaks", "message"),
     [
         (lambda w: edit(w.runs / "r1" / "windows.parquet",
-                        lambda f: f.__setitem__("routing_only_seed1", 1)), "differs from the v0.4"),
+                        lambda f: f.__setitem__("n_new", 1)), "routing differs from the v0.4 run in 3"),
         (lambda w: edit(w.runs / "r1" / "windows.parquet",
                         lambda f: f.__setitem__("group_id", IDS[::-1])), "window ids differ"),
         (lambda w: edit(w.runs / "r2" / "decisions.parquet",

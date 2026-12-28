@@ -23,7 +23,7 @@ gate_comparison:
   source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}
   main: llm_severity  # the v0.4 row on BGL (spec 4.3)
   # H1-T and the minimum bar, H1-S, H2-T, H4-T, then the other rows of table G
-  paired_against: [routing, keyword, detector_only, always_anomaly, unseen_sequence, severity, cascade_v03, same_model, none, own_confidence, two_models, llm_only]
+  paired_against: [routing, routing_gate1, keyword, detector_only, always_anomaly, unseen_sequence, severity, cascade_v03, same_model, none, own_confidence, two_models, llm_only]
   pairs:
     - [two_models, same_model]
     - [two_models, own_confidence]
