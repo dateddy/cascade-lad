@@ -644,3 +644,8 @@ Why: the user asked to update agent-kit to its latest version; not part of the S
 ## D-a051 · 2026-12-28 · scope · feat/stage-9-bgl-test
 CLAUDE.md: changed by the agent-kit 0.8.0 upgrade (merge ccb329c)
 Why: the user asked to update agent-kit to its latest version; not part of the Stage 9 plan
+
+## D-2dfb · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
+The v0.3 cascade on BGL test is evaluated on LLM run 1 only; runs 2 and 3 are not completed, and the partial run 2 is not used. Detector seeds stay 3. BGL test labels stay closed until v0.4 is frozen, its test answers are stored and the user says yes; they are then opened once for every system.
+Why: User 2026-12-28 (decision card), closes Q16. v0.3 is only a comparison row since v0.4, and more runs need a larger OpenRouter budget. Replaces, for v0.3, the three LLM runs of D-205e; the thesis states that this row has no spread between LLM runs.
+Supersedes: D-c84d
