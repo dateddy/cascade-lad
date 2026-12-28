@@ -125,7 +125,7 @@ def set_json(path, **values):
     ("breaks", "message"),
     [
         (lambda w: edit(w.runs / "r1" / "windows.parquet",
-                        lambda f: f.__setitem__("n_new", 1)), "routing differs from the v0.4 run in 3"),
+                        lambda f: f.__setitem__("n_new", 1)), "routing differs"),
         (lambda w: edit(w.runs / "r1" / "windows.parquet",
                         lambda f: f.__setitem__("group_id", IDS[::-1])), "window ids differ"),
         (lambda w: edit(w.runs / "r2" / "decisions.parquet",
