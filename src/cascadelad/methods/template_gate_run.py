@@ -173,6 +173,24 @@ def template_view(
     return counts, wrong
 
 
+def evidence_table(made: Sequence[Fold], period: Period, severe: np.ndarray | None) -> pd.DataFrame:
+    """Every line of the spans that belongs to a new template or is anomalous (evaluation only).
+
+    Error analysis and demo read this file, so the labels need not be opened again. The template
+    of a line is null if it is known; `severe` is null if the dataset has no severity.
+    """
+    rows = [
+        (i, window, pos, *(key or (None, None)), bool(period.line_labels[pos]),
+         None if severe is None else bool(severe[pos]))
+        for i, fold in enumerate(made)
+        for window, keys, positions in zip(range(*fold.span), fold.keys, fold.line_pos, strict=True)
+        for key, pos in zip(keys, positions, strict=True)
+        if key is not None or period.line_labels[pos]
+    ]  # fmt: skip
+    columns = ["fold", "window", "line_pos", "template_id", "text", "anomalous", "severe"]
+    return pd.DataFrame(rows, columns=columns)
+
+
 def run(
     cfg: Mapping, run_dir: Path, logger: logging.Logger, transports: Mapping | None = None
 ) -> dict:
@@ -190,6 +208,8 @@ def run(
     known_until, answers_only = tg["known_until"], tg["answers_only"]
     if answers_only and known_until is None:
         raise ValueError("answers_only needs known_until: no later label is kept")
+    if answers_only and tg["store_evidence"]:
+        raise ValueError("store_evidence needs labels, which answers_only does not keep")
     period = load_period(cfg["dataset"], tg["limit"], known_until if answers_only else None)
     n_windows = len(period.days)
     spans = make_spans(tg, n_windows)
@@ -300,6 +320,9 @@ def run(
         stored = {"answers": len(rows), "templates": sum(len(f.asked) for f in made)}
         return _write_metrics({**stored, **source}, run_dir, logger)
 
+    if tg["store_evidence"]:
+        # Before the metrics: if they fail, the labels were still read only once.
+        evidence_table(made, period, severe).to_parquet(run_dir / "evidence.parquet", index=False)
     metrics = _evaluate(cfg, period, made, preds, pooled, flagged, numbers, logger)
     return _write_metrics({**metrics, **source}, run_dir, logger)
 
