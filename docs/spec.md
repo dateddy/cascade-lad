@@ -1,6 +1,8 @@
 # Research Spec v0.4: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
-*Last updated: 2026-12-29. Sections 1–12 written; section 0 to be written last.*
+*Last updated: 2026-12-29. Sections 0–12 written.*
+
+*v0.4.1 (2026-12-29, after the BGL test and Thunderbird labels were read): the claims are brought in line with the results of v0.4. The method, the data, the metrics and the wording of the four hypotheses are unchanged. Changed sections: 0, 1.4, 2 (outcomes added), 6.2.1, 6.5, 7.3, 7.4, 9.1, 9.3.*
 
 *v0.4 (2026-12-28, after the pilot and before any test label is joined with an LLM verdict; D-14b6, D-8295, D-7b43, D-87b3): gate 2 asks the LLM once per new template instead of once per window, with three answer classes, and a template is flagged only when a second, independent source agrees: the severity the log itself records, or a second LLM where the log records none. The severity rule becomes a required baseline. Labels inside the training period may be used to choose the question and the rule. Thunderbird returns as a second dataset for gate 2. The LLMs run locally from pinned files. The v0.3 cascade stays unchanged as a comparison row; text about it is marked "v0.3". LogPipe and DA-MLAD have been read in full. Changed sections: 1.4, 2, 3.5–3.7, 4, 5, 6, 7, 8, 9, 10, 12, References.*
 
@@ -20,7 +22,7 @@
 
 ## 0. Summary
 
-*(Write last: problem, gap, method, evaluation, expected result, in 5 sentences.)*
+Systems that store an LLM's answer per log template let one wrong answer decide many later windows. This work asks a frozen open-weight LLM once per new template and compares ways to confirm the answer that need no label at run time. On the BGL test split, the LLM confirmed by the severity in the log reaches F1 0.972, against 0.585 for the LLM alone. Most of this comes from the severity: that rule alone reaches 0.949, and the LLM adds +0.023 [+0.008, +0.044]. Where the log has no severity (Thunderbird), confirmation by a second LLM reaches 0.002 and 0.237 on two slices and is not better than the first model's own confidence. The result depends on the model, needs more LLM calls than the window-level cascade of v0.3, and rests on one log with a severity field. Labels are still used once, to remove anomalous windows from the training history, which decides which templates count as new.
 
 ## 1. Problem and motivation
 
@@ -63,7 +65,7 @@ Existing LLM approaches either prompt an LLM on every log (LogPrompt, LogGPT), f
 
 The Stage 7 baselines sharpen the gap (`docs/stage7_baselines.md`). On BGL under the chronological split, 51.6% of test windows contain a template never seen in training, and about 99% of the test anomalies fall in those windows. A detector that reads template ids gives all of them the same top score, so it cannot rank them (DeepLog's recall at a 10% flag rate is 0.192, the value of a random pick among those tied windows; a random pick over the whole test split would give 0.10), and the unseen-sequence rule beats it. The detector catches novelty but cannot tell a new benign message from a new failure; that judgement needs the meaning of the message. Version 0.3 therefore routes windows with new templates straight to the LLM and keeps the detector for sequence anomalies over known templates (Section 3.5).
 
-**What the pilot changed (v0.4).** On the 902 new-template windows of the validation period, the window-level verifier called 896 anomalous (D-30a9): a 100-line window of BGL almost always holds a line that looks suspicious. Repeating the question does not repair this. Of the 87 templates that occur in at least 3 of those windows, 82 received the same verdict every time (exploratory), partly because nearly every verdict was "anomalous". Two further observations on the training period shaped v0.4. BGL records a severity on every line, which the loader discarded and which no baseline of v0.3 used; flagging new templates with severity FATAL or FAILURE, with no LLM, is a much stronger rule than keywords (Section 4.3). And one short question per template separates failures from handled problems better than one question per window. Version 0.4 therefore asks per template and confirms the answer with a source that does not share the LLM's errors.
+**What the pilot changed (v0.4).** On the 902 new-template windows of the validation period, the window-level verifier called 896 anomalous (D-30a9): a 100-line window of BGL almost always holds a line that looks suspicious. Repeating the question does not repair this. Of the 87 templates that occur in at least 3 of those windows, 82 received the same verdict every time (exploratory), partly because nearly every verdict was "anomalous". Two further observations on the training period shaped v0.4. BGL records a severity on every line, which the loader discarded and which no baseline of v0.3 used; flagging new templates with severity FATAL or FAILURE, with no LLM, is a much stronger rule than keywords (Section 4.3). And one short question per template separates failures from handled problems better than one question per window. Version 0.4 therefore asks per template and confirms the answer with a second source: the severity where the log records one, a second LLM where it does not. Section 2 reports how far each helps.
 
 ## 2. Research questions and hypotheses
 
@@ -81,6 +83,17 @@ The work answers three questions: RQ1, RQ2 and RQ4. RQ1 is the central question 
 | H4-T | RQ4 | Confirming a verdict with an independent source gives a higher F1 than asking the same model again: LLM with severity against LLM asked up to three times on BGL, two models against one model asked up to three times on Thunderbird | BGL test, Thunderbird |
 
 H1-S is the hardest and the most informative: on the validation period the difference is +0.009, with an interval of [−0.005, +0.034] (Section 4.3), so it may well fail on test. If it fails, the thesis reports that on BGL the recorded severity already does most of the work and that the LLM matters mainly where no severity exists. No claim is dropped or reworded after the test labels are read.
+
+**Outcome (added 2026-12-29).** The table and the paragraph above stand as they were fixed before the test. Numbers and runs are in Section 4.3.
+
+| ID | F1 difference of v0.4 [95%, by day] | Outcome |
+|---|---|---|
+| H1-T | − routing-only +0.692 [+0.377, +0.847]; − keyword +0.361 [+0.233, +0.480] | Holds |
+| H1-S | − severity +0.023 [+0.008, +0.044] | Holds, by a small margin |
+| H2-T | − v0.3 cascade +0.472, but 663 LLM calls against 187 to 247 | **Fails** on the number of calls |
+| H4-T | − same model again: BGL +0.301 [+0.156, +0.421]; Thunderbird, first 10M lines, −0.016 [−0.062, −0.001] | Holds on BGL, **fails on Thunderbird** |
+
+**What the paper claims.** On BGL, most of the advantage comes from a field the log already carries. The severity rule alone reaches F1 0.949 on test; the LLM confirmed by severity reaches 0.972, and the LLM alone 0.585. Where the log records no severity, a second LLM is not a reliable substitute: it beats asking the same model again on one of two Thunderbird slices, the one added after the first result was known (D-48c6), and it beats the first model's own confidence on neither.
 
 The thresholds Δc, Δr, k and Δ₄ in the v0.3 hypotheses are fixed on the validation period, after the pilot and before LLM-only runs on the test split, and recorded in the decision log (D-dd63). They cannot wait for LLM-only on test: the cascade is replayed from LLM-only's cached responses, so from that moment its result can be computed, and a threshold set later would not be a prediction.
 
@@ -765,7 +778,7 @@ Why:
 - **One line rather than a window.** The label rule makes a window anomalous through one line, so the question that matters is about a line. In a 100-line window the LLM nearly always finds something suspicious (896 of 902 pilot windows). What is lost is order and context, which gate 1 covers for known templates only.
 - **The first line rather than the template text.** It is available when the decision is needed and keeps parameter values. Under `fit_on=stream` it is also what the template looks like at that moment.
 - **Three classes rather than two.** Most false alarms of the pilot were problems the machine had corrected or was counting; one such template alone covered 147 of 270. A yes/no question forces them into "failure" or hides real ones. Class B gives them a place.
-- **A second source rather than a second vote.** Asking the same frozen model again repeats its errors. A severity written by the program that logged the line, or a model from another family, can be wrong too, but not for the same reason. H4-T tests this.
+- **A second source rather than a second vote.** Asking the same frozen model again repeats its errors. A severity written by the program that logged the line, or a model from another family, can be wrong too, but not for the same reason. H4-T tests this. Outcome: this held for the severity on BGL, not reliably for a second model. Two models − same model again is +0.072 [−0.004, +0.176] on BGL test, and −0.016 and +0.159 on the two Thunderbird slices. The severity is not free of shared errors either: dump lines logged as FATAL mislead both sources (Section 4.3).
 - **Both must agree.** The severity alone flags 49 normal validation windows, the LLM alone 65, both together 30. The price is that a miss of either source is a miss of the method (8 misses against 1 for severity alone).
 - **Averaged probabilities where two LLMs are combined.** One model misses, the other over-flags. Agreement of both would inherit every miss, either-or every false alarm. Averaging has no parameter to tune.
 - **Tried and rejected on the training folds (exploratory):** showing the severity in the prompt, and dropping flags of templates that recur often, an idea from Prospector [Zhou et al., 2026]. Real faults on BGL recur too, and F1 fell at every threshold tried.
@@ -846,7 +859,7 @@ Why:
 | Component | Chosen | Main alternative | Deciding reason |
 |---|---|---|---|
 | Routing | Two gates: new templates to the LLM, known templates to DeepLog | One detector score for every window | New templates tie at the top score and cannot be ranked |
-| Gate 2, v0.4 | One question per template, three classes, confirmed by severity or a second LLM | Window verdicts confirmed three times by the same LLM (v0.3) | Repeating a question repeats its error; far fewer calls |
+| Gate 2, v0.4 | One question per template, three classes, confirmed by severity or a second LLM | Window verdicts confirmed three times by the same LLM (v0.3) | The severity removes most false-alarm windows of the LLM on BGL (1,135 to 43 on test); one short question per template, but more calls than v0.3 (663 against 187 to 247) |
 | New-template memory | Registry by Drain id, K = 3, A = 3, U = 3, cited templates only | One LLM call per window; flag on the first verdict; new vocab ids with retraining | Few calls; one wrong verdict settles nothing; no LLM-labelled training |
 | What counts as new | Id not in V, or a known template widened since training | Id not in V only | Drain hides new messages inside known ids |
 | Detector | DeepLog | LogBERT; embedding model | Same F1 on BGL, much cheaper; sees order, which embeddings of single templates do not |
@@ -914,15 +927,17 @@ BGL, chronological 80/20 split, 100-line windows [Guan et al., 2025, Table II], 
 | LLMLogAnalyzer [Dabbaghi] | Frozen LLM on BGL lines, first answer cached per template, rules written for BGL | Windows, three confirmations, no BGL-specific rules, chronological split |
 | LogPipe [Tao et al., 2026] | Knowledge base from labelled anomalies, then an LLM; answers stored per pattern | No labelled anomaly at run time; a stored answer needs a second, independent source; damage of wrong answers measured. LogPipe is supervised and is a reference, not a baseline to beat |
 | Prospector [Zhou et al., 2026] | An LLM writes rules from templates, no labels; noisy rules dropped | A second source instead of a frequency cut, which lowered F1 on BGL |
-| DA-MLAD [Tan et al., 2026] | Stores one fault concept per template, trusted when the LLM's own confidence is at least 0.7; a detector adapts with 2.5% labels per phase | The stored answer decides the label here, so its errors matter directly; it is confirmed by a source outside the LLM, and the LLM's own confidence is one of the compared alternatives; no label at run time |
+| DA-MLAD [Tan et al., 2026] | Stores one fault concept per template, trusted when the LLM's own confidence is at least 0.7; a detector adapts with 2.5% labels per phase | The stored answer decides the label here, so its errors matter directly; it is confirmed by a source outside the LLM, and the LLM's own confidence is one of the compared alternatives; no label at run time. The severity beats own confidence on BGL test (+0.238 [+0.117, +0.346]); a second LLM does not (+0.009 [−0.176, +0.173]) |
 
 ### 7.4 Gap
 
 **Gap of v0.4.** Systems that store LLM answers on log patterns trust the first answer, take one vote across models, or rely on the confidence the LLM states about itself (DA-MLAD). Among the works read, none measures how much damage the wrong stored answers of a real LLM do and then compares ways of confirming them without labels: the model's own confidence, the same model again, a second model, or the severity the log already carries. This is what the thesis contributes:
 
-1. a measurement of the damage of wrong stored answers, and of when asking the same model again does not repair them;
-2. confirmation by a source outside the LLM that is already in the log, or by a second model where there is none, with no label at run time;
-3. a set of simple baselines strong enough to test the claim. Photon compares with keywords; among the works read, none reports the severity of new templates.
+1. **A measurement of the damage of wrong stored answers of a real LLM.** It is concentrated: on BGL test four templates touch 1,036 of the 1,135 false-alarm windows of the LLM alone. Asking the same model again helps unevenly (F1 0.690 to 0.689 on the training folds, 0.585 to 0.671 on test).
+2. **A comparison of ways to confirm a stored answer without labels at run time.** On BGL the severity is the source that works. Over the three test periods (BGL test and the two Thunderbird slices), a second LLM beats the model's own confidence in none and asking the same model again in one, where "beats" means an interval above 0.
+3. **A severity rule on new templates as a baseline that needs no LLM.** It reaches 0.949 on BGL test, so an LLM result on BGL that omits it can overstate the LLM. Among the works read, none reports it.
+
+Not claimed: that a second LLM replaces a missing severity, that v0.4 is cheaper than v0.3, that any LLM will do, or that v0.4 beats supervised methods, whose published numbers use another split. Nor that v0.4 works with no labels at all: every result above removes anomalous windows from the training history (A2), and gate 2 without that filter (A2′) has not been measured yet.
 
 The paragraph below is the v0.3 gap, which asked only about repeated confirmation.
 
@@ -1011,8 +1026,8 @@ The largest risk is that the LLM does not remove enough false positives, because
 | R12 | The LLM over-uses "uncertain", so the cascade falls back to detector-only | Uncertain share in the pilot | Prompt states when uncertain is allowed; after U = 3 uncertain verdicts on different normalized windows the template no longer goes to the LLM | Report the uncertain rate as the reason for a negative result |
 | R14 | One frequent template decides the result: a wrong state on it mislabels thousands of windows | J or F1 changes sign when one of the five largest groups is left out (Section 4.2) | A = K = 3; only cited templates updated (D-b2fe) | Report results with and without the group, and do not claim a general gain |
 | R15 | The LLM adds nothing over the keyword rule | On the pilot windows, the cascade's F1 is not above the keyword baseline's | None by design: the prompt is not tuned for accuracy | Report it as the answer to RQ1; the RQ4 analysis stands on its own |
-| R16 | The severity rule alone is as good as v0.4 on BGL | Validation interval of the difference already includes 0 | None: the rule and the prompt are frozen | Report H1-S as failed; the claim moves to logs without a severity (Thunderbird) and to the damage measurement |
-| R17 | The answer depends on the model: Llama with severity reaches 0.659 on the training folds, Qwen 0.958 | Model rows of table G | Average two models where there is no severity | Report both models everywhere; do not claim that any LLM will do |
+| R16 | The severity rule alone is as good as v0.4 on BGL | Validation interval of the difference already includes 0 | None: the rule and the prompt are frozen | Report H1-S as failed; the claim moves to logs without a severity (Thunderbird) and to the damage measurement. **Not triggered** (2026-12-28): H1-S held by a small margin. The claim does not move to Thunderbird, where H4-T failed |
+| R17 | The answer depends on the model: Llama with severity reaches 0.659 on the training folds, Qwen 0.958 | Model rows of table G | Average two models where there is no severity | Report both models everywhere; do not claim that any LLM will do. **Outcome:** averaging did not help reliably (Section 6.2.1) |
 | R18 | Thunderbird has few distinct failing templates, so its result rests on few decisions | Number of new templates with an anomalous line, at evaluation | Rolling folds; counts per template | **Occurred 2026-12-28** (23 new faulty templates; one known template is behind 30,395 of 30,399 misses). Report it as a case study; Spirit is the next candidate if the user agrees |
 | R13 | The hosted provider changes the model or its serving | Model name, precision or determinism agreement differs between runs | Log provider, precision and dates per run; run the main experiments in one short period | Re-run the new-template windows of the 3 runs (D-205e); report the difference |
 
@@ -1051,7 +1066,8 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 
 **External validity**
 - The datasets come from two supercomputers (BGL, Thunderbird) and a Hadoop cluster (HDFS) recorded years ago. Results may not transfer to modern microservice logs, whose formats, volumes and failure types differ.
-- One detector and one open-weight LLM are tested; other combinations may behave differently.
+- One detector and two open-weight LLMs are tested, and the two LLMs give very different results (R17); other combinations may behave differently.
+- The main result of v0.4 needs a log with a severity field, and BGL is the only one here. The severity rule alone finds 804 of the 805 anomalous test windows, so severity and labels are close on this log; the gain may not carry over to logs that record severity differently.
 - The experiments send public logs to a hosted provider. A deployment on private logs would need the same weights served locally; its latency and cost would differ.
 - Experiments replay recorded logs offline; a live system adds concerns, such as bursts and back-pressure, that are not measured.
 
