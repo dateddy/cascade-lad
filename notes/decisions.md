@@ -649,3 +649,15 @@ Why: the user asked to update agent-kit to its latest version; not part of the S
 The v0.3 cascade on BGL test is evaluated on LLM run 1 only; runs 2 and 3 are not completed, and the partial run 2 is not used. Detector seeds stay 3. BGL test labels stay closed until v0.4 is frozen, its test answers are stored and the user says yes; they are then opened once for every system.
 Why: User 2026-12-28 (decision card), closes Q16. v0.3 is only a comparison row since v0.4, and more runs need a larger OpenRouter budget. Replaces, for v0.3, the three LLM runs of D-205e; the thesis states that this row has no spread between LLM runs.
 Supersedes: D-c84d
+
+## D-222a · 2026-12-28 · freeze · claude/project-thread-j1f3vh
+Gate 2 of spec v0.4 is frozen at commit a06d466: prompt template_v1, both model files, the confirmation rules, the keyword list, the folds and the metrics code. On Thunderbird (no severity) the v0.4 row is two_models; the other rows are comparisons. Later commits may add code that only stores answers, and may not change these parts.
+Why: The user merged PR 6 after the request to review it line by line before Thunderbird. No Thunderbird label had been read by a person or a result; S11-9.
+
+## D-48c6 · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
+Gate 2 is also run once on lines 160,000,001 to 170,000,000 of Thunderbird, the slice of Guan et al. (2025). Prompt, models, rules, folds and metrics stay as frozen in D-222a. Both slices are reported side by side. H4-T stays failed on Thunderbird whatever this slice shows; the second slice only says whether the failure depends on the slice.
+Why: User 2026-12-28 (decision card), after the result on the first 10M lines was known. The spec had named the wrong lines as the papers' slice. Before this decision only the number of alert lines per 10M block had been counted on the new slice.
+
+## D-ad4d · 2026-12-28 · evaluation · claude/project-thread-j1f3vh
+The BGL test labels are opened now, once, for every system: v0.4 (stored answers E-9f5e) and the v0.3 row (LLM run 1, D-2dfb). After this BGL test is no longer fresh evidence for any changed method.
+Why: User 2026-12-28 (decision card), after the result on both Thunderbird slices. The v0.4 row on BGL uses severity and does not depend on the part that is weak on Thunderbird.

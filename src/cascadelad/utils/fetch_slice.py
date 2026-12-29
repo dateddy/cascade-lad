@@ -1,6 +1,6 @@
-"""Download a .tar.gz archive and keep only the first lines of one member (spec v0.4, Thunderbird).
+"""Download a .tar.gz archive and keep only a block of lines of one member (spec v0.4, Thunderbird).
 
-The whole log of Thunderbird is about 30 GB; the slice is what the literature uses. It lives
+The whole log of Thunderbird is about 30 GB; the literature uses a slice of it. This lives
 outside `data/`, whose source is part of every processed cache key. The manifest format is the one
 of `data.download`, written last: its presence means that the slice is complete.
 """
@@ -20,8 +20,8 @@ from cascadelad.data.download import md5sum
 logger = logging.getLogger(__name__)
 
 
-def _write_slice(archive: Path, member: str, n_lines: int, out: Path) -> None:
-    """The first `n_lines` lines of `member`, bytes unchanged. Reads no further than needed."""
+def _write_slice(archive: Path, member: str, start: int, n_lines: int, out: Path) -> None:
+    """`n_lines` lines of `member` after its first `start`, bytes unchanged. Reads no further."""
     with tarfile.open(archive, "r|gz") as tar:  # a stream: no index of the 30 GB is built
         for info in tar:
             if info.name != member:
@@ -31,20 +31,32 @@ def _write_slice(archive: Path, member: str, n_lines: int, out: Path) -> None:
                 raise ValueError(f"{member!r} is not a regular file in {archive.name}")
             written = 0
             with open(out, "wb") as f:
-                for line in islice(source, n_lines):
+                for line in islice(source, start, start + n_lines):
                     f.write(line)
                     written += 1
             if written != n_lines:
-                raise ValueError(f"{member!r} has only {written} lines, expected {n_lines}")
+                raise ValueError(
+                    f"{member!r} has only {written} lines after line {start}, expected {n_lines}"
+                )
             return
     raise ValueError(f"{member!r} not found in {archive.name}")
+
+
+def _describe_slice(cfg: Mapping) -> dict:
+    """Which lines of which archive: `slice_start` lines are skipped, none by default."""
+    down = cfg["download"]
+    return {
+        "archive_md5": cfg["zenodo"]["md5"],
+        "start": down.get("slice_start", 0),
+        "lines": down["slice_lines"],
+    }
 
 
 def _check_existing(raw_dir: Path, manifest_path: Path, cfg: Mapping) -> None:
     """The slice on disk is the one this config describes."""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    want = {"archive_md5": cfg["zenodo"]["md5"], "lines": cfg["download"]["slice_lines"]}
-    got = {key: manifest["slice"][key] for key in want}
+    want = _describe_slice(cfg)
+    got = {"start": 0, **manifest["slice"]}  # a manifest without a start holds the first lines
     if got != want:
         raise ValueError(f"{raw_dir} holds another slice: {got}, expected {want}")
     entry, path = manifest["files"][cfg["log_file"]], raw_dir / cfg["log_file"]
@@ -79,11 +91,12 @@ def fetch_slice(cfg: Mapping) -> Path:
             raise ValueError(
                 f"md5 mismatch for {zen['filename']}: expected {zen['md5']}, got {got}"
             )
-        _write_slice(archive, zen["member"], down["slice_lines"], log_part)
+        wanted = _describe_slice(cfg)
+        _write_slice(archive, zen["member"], wanted["start"], wanted["lines"], log_part)
         manifest = {
             "source": "slice",
             "zenodo": {key: zen[key] for key in ("record", "filename", "md5", "member")},
-            "slice": {"archive_md5": zen["md5"], "lines": down["slice_lines"]},
+            "slice": wanted,
             "files": {
                 cfg["log_file"]: {
                     "size": log_part.stat().st_size,
@@ -97,5 +110,8 @@ def fetch_slice(cfg: Mapping) -> Path:
     finally:
         for part in (archive, log_part, manifest_part):
             part.unlink(missing_ok=True)
-    logger.info("kept the first %d lines of %s in %s", down["slice_lines"], zen["member"], raw_dir)
+    logger.info(
+        "kept %d lines of %s after line %d in %s",
+        wanted["lines"], zen["member"], wanted["start"], raw_dir,
+    )  # fmt: skip
     return raw_dir

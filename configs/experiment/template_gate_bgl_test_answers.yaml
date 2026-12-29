@@ -1,0 +1,23 @@
+# @package _global_
+# S11-10, first half: LLM answers for the new templates of the BGL test split, stored before any label
+# is joined. Labels are kept for the training period only (known_until), to find its normal windows.
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /severity: bgl
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_bgl_test_answers
+
+template_gate:
+  name: BGL test split, answers only
+  start: 37982  # first test window
+  limit: null
+  known_until: 33235  # the training vocabulary, as for every method on test
+  answers_only: true  # stays true until the user opens the test labels (D-2dfb)
+  rules: [routing, keyword, severity, none, own_confidence, same_model, two_models, llm_severity, two_models_severity]

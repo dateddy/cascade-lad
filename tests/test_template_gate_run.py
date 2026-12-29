@@ -172,6 +172,8 @@ def test_known_templates_come_only_from_earlier_normal_windows(tmp_path):
         ({"start": 4}, "exactly one"),
         ({"rules": ["none", "nonsense"]}, "unknown rules"),
         ({"limit": 13}, "limit must be"),
+        ({"answers_only": True}, "needs known_until"),
+        ({"known_until": 5}, "known_until must be"),
     ],
 )
 def test_bad_config_raises(tmp_path, tg, message):
@@ -181,6 +183,67 @@ def test_bad_config_raises(tmp_path, tg, message):
         run(cfg, run_dir(tmp_path), LOG, models())
 
 
+def answers_cfg(tmp_path):
+    """Windows 6-11 are the test split, windows 0-3 the training period."""
+    cfg = make_cfg(tmp_path)
+    cfg["template_gate"].update(folds=None, start=6, limit=None, known_until=4, answers_only=True)
+    return cfg
+
+
+def test_answers_only_keeps_no_label_after_the_training_period(tmp_path):
+    cfg, out = answers_cfg(tmp_path), run_dir(tmp_path)
+    period = load_period(cfg["dataset"], None, 4)
+    assert len(period.window_labels) == 4 and len(period.line_labels) == 4 * SIZE
+    assert len(period.days) == N_WINDOWS
+    metrics = run(cfg, out, LOG, models())
+    assert "rows" not in metrics and "damage" not in metrics
+    assert metrics["templates"] == 3  # window 6, 7 and 8; 9 repeats the template of 6
+    assert sorted(p.name for p in out.iterdir()) == [
+        "answers.parquet", "metrics.json", "predictions.parquet",
+    ]  # fmt: skip
+
+
+def test_answers_only_does_not_depend_on_later_labels(tmp_path):
+    cfg = answers_cfg(tmp_path)
+    run(cfg, run_dir(tmp_path), LOG, models())
+    path = tmp_path / "BGL.log"
+    lines = path.read_text().splitlines()
+    lines[4 * SIZE :] = [
+        "KERN" + line[1:] if line.startswith("- ") else "-" + line[4:] for line in lines[4 * SIZE :]
+    ]
+    path.write_text("\n".join(lines) + "\n")
+    run(cfg, run_dir(tmp_path, "flipped"), LOG, models())
+    before, after = (pd.read_parquet(tmp_path / d / "answers.parquet") for d in ("run", "flipped"))
+    pd.testing.assert_frame_equal(before, after)
+    stored, flipped = (
+        pd.read_parquet(tmp_path / d / "predictions.parquet") for d in ("run", "flipped")
+    )
+    pd.testing.assert_frame_equal(stored, flipped)
+
+
+def test_stored_answers_serve_the_evaluation(tmp_path):
+    cfg = answers_cfg(tmp_path)
+    run(cfg, run_dir(tmp_path), LOG, models())
+    cfg["template_gate"]["answers_only"] = False
+    fakes = models()
+    metrics = run(cfg, run_dir(tmp_path, "scored"), LOG, fakes)
+    assert not fakes["main"].asked and not fakes["second"].asked
+    assert metrics["rows"]["routing"]["tp"] == 1  # window 8
+    stored, scored = (
+        pd.read_parquet(tmp_path / d / "predictions.parquet") for d in ("run", "scored")
+    )
+    pd.testing.assert_frame_equal(stored, scored)
+
+
+def test_known_until_ignores_templates_between_it_and_the_span(tmp_path):
+    cfg = make_cfg(tmp_path)
+    period = load_period(cfg["dataset"], 10)
+    parsed, _ = template_gate_run.parse_lines(period.content, cfg["parser"], None)
+    fan = "fan speed changed slowly today"  # normal window 6
+    asked = [make_fold(period, parsed, cfg["vocab"], (8, 10), 1, until) for until in (None, 6)]
+    assert [fan in [period.content[p[0]] for p in f.asked.values()] for f in asked] == [False, True]
+
+
 @pytest.mark.parametrize("name", ["template_gate_bgl_folds", "template_gate_bgl_val"])
 def test_bgl_configs_never_reach_the_test_split(name):
     """The BGL test labels stay closed until the user opens them (D-c84d)."""
@@ -188,3 +251,12 @@ def test_bgl_configs_never_reach_the_test_split(name):
     with initialize_config_dir(str(CONFIGS), version_base="1.3"):
         cfg = compose("config", overrides=[f"experiment={name}", "run_name=x"])
     assert cfg.template_gate.limit <= first_test_window
+
+
+def test_bgl_test_config_only_stores_answers():
+    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
+        cfg = compose(
+            "config", overrides=["experiment=template_gate_bgl_test_answers", "run_name=x"]
+        )
+    assert cfg.template_gate.answers_only is True
+    assert cfg.template_gate.known_until == 33235

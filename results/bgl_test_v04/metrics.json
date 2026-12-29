@@ -1,0 +1,43 @@
+{
+ "answers": 1617,
+ "templates": 663,
+ "spans": [
+  [
+   37982,
+   47479
+  ]
+ ],
+ "cost": {
+  "main": {
+   "api": {
+    "calls": 0,
+    "retries": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+   },
+   "cache": {
+    "hits": 954,
+    "prompt_tokens": 144602,
+    "completion_tokens": 954
+   }
+  },
+  "second": {
+   "api": {
+    "calls": 0,
+    "retries": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+   },
+   "cache": {
+    "hits": 663,
+    "prompt_tokens": 103709,
+    "completion_tokens": 663
+   }
+  }
+ },
+ "servers": {
+  "main": null,
+  "second": null
+ },
+ "prompt": "template_v1"
+}

@@ -314,10 +314,11 @@ Every system is evaluated on the same chronological test split (Section 3.3), wi
 | BGL | 100-line windows | Chronological, test = last 20% (≈ 9,427 windows, ≈ 817 anomalous) | Main benchmark; per-line labels for HitRate |
 | HDFS | Session (`block_id`) | Chronological by session start; random split as a second run | Comparison with the literature; known to be near saturation |
 | Thunderbird, first 10M lines | 100-line windows | Rolling folds over the whole slice (below); chronological 70/10/20 as a second table | Gate 2 where the log records no severity; nothing is chosen on it |
+| Thunderbird, lines 160M–170M | 100-line windows | Same rolling folds | The slice of the reference papers, added after the result on the first slice (D-48c6) |
 
 Dataset statistics and known issues are in Section 5.
 
-**Rolling folds.** The chronological test split of Thunderbird holds only about 29 anomalous windows (Section 5.2), too few to compare two systems. Gate 2 trains nothing, so it can be scored on more of the log. The windows are cut into 10 consecutive parts of equal size. Parts 1 to 3 are history only. For each later part i, the known templates are those of the normal windows in parts 1 to i − 1, and part i is labelled as in Section 3.5.1. The 7 scored parts are pooled into one table, with counts per part. This is the protocol under which the question and the rule were chosen on the BGL training period, where it is design evidence. On Thunderbird it is clean evidence, under one condition: the prompt, the models, the rule and the keyword list are frozen before a Thunderbird label is read, and they do not change afterwards. DeepLog is trained and scored on the 70/10/20 split only.
+**Rolling folds.** A chronological test split of Thunderbird holds few independent failures (in the slice of the reference papers only 29 anomalous windows, Section 5.2), too few to compare two systems. Gate 2 trains nothing, so it can be scored on more of the log. The windows are cut into 10 consecutive parts of equal size. Parts 1 to 3 are history only. For each later part i, the known templates are those of the normal windows in parts 1 to i − 1, and part i is labelled as in Section 3.5.1. The 7 scored parts are pooled into one table, with counts per part. This is the protocol under which the question and the rule were chosen on the BGL training period, where it is design evidence. On Thunderbird it is clean evidence, under one condition: the prompt, the models, the rule and the keyword list are frozen before a Thunderbird label is read, and they do not change afterwards. DeepLog is trained and scored on the 70/10/20 split only.
 
 ### 4.2 Metrics
 
@@ -437,6 +438,84 @@ What the runs say, and what they do not:
 - **Answers near a tie depend on how the server evaluates the prompt.** llama-server reuses tokens of the previous request, which moved probabilities by up to 0.03. A first set of runs (E-fca0, E-0a4e) let it. The runs above start every request from one saved state, so an answer no longer depends on the order of the questions (40 lines in two orders: equal on both models). The change was made for speed and repeatability, after both sets of labels had been read. The v0.4 row on BGL did not move; the two-model row went from 0.877 to 0.868 on the folds and from 0.944 to 0.936 on validation. Differences of 0.01 between rows with Llama therefore mean little.
 - Both periods served the design (Section 3.6), so only the test split and Thunderbird can confirm these numbers.
 
+**Thunderbird, first 10M lines (test evidence, read once).** Run E-67f8, 2026-12-28, after the freeze of D-222a. Rolling folds, 70,000 scored windows on 18 days, 31,278 of them anomalous. The log records no severity, so the v0.4 row is "two models"; this was fixed before a label was read.
+
+| System | Precision | Recall | F1 | False alarms / misses | New templates: faulty caught of 23 / false alarms of 6,490 |
+|---|---|---|---|---|---|
+| Routing-only | 0.139 | 0.028 | 0.047 | 5453 / 30399 | 23 / 6490 |
+| Keyword | 0.183 | 0.007 | 0.013 | 978 / 31059 | – |
+| Qwen alone | 0.146 | 0.010 | 0.018 | 1761 / 30976 | 23 / 101 |
+| Qwen, own confidence of at least 0.7 | 0.225 | 0.008 | 0.015 | 814 / 31042 | 23 / 58 |
+| Qwen, same model again | 0.146 | 0.010 | 0.018 | 1761 / 30976 | – |
+| **Two models (v0.4 without a severity field)** | 0.184 | 0.001 | **0.002** | 142 / 31246 | 16 / 51 |
+
+Two models − same model again: −0.016 [−0.062, −0.001]; two models − keyword: −0.011 [−0.046, −0.000] (95%, by day). **H4-T fails on this slice, and v0.4 is the worst row.**
+
+- **Almost every miss has one cause, and it is a weakness of the method.** One template, an InfiniBand error (E870, "failed, return code = -254 (Fatal error (Local Catastrophic Error))"), holds 353,659 of the 353,794 alert lines. The same template also occurs on 59 lines labelled normal, 5 of them in normal windows, the first before the first alert. By the definition of Section 3.5.1 it is then known, so gate 2 never asks about it: 30,395 of the 30,399 misses of routing-only hold such a line. A failure whose template was seen once in a normal window is invisible to gate 2, whatever the LLM would say.
+- **Per template, the LLM reads well and the second model hurts.** Qwen alone catches all 23 new faulty templates with 101 false alarms among 6,490. Averaging with Llama halves the false alarms and loses 7 of the 23. Its own confidence gives nearly the same number of false alarms (58) and loses none. The claim that a second model beats the model's own confidence is not supported here.
+- **Post hoc, not evidence:** without the windows that hold an E870 alert, 38,760 windows remain, of which 38 are anomalous. F1 is then 0.012 for routing-only, 0.054 for keywords, 0.037 for Qwen alone, 0.077 for its own confidence and 0.218 for two models. The best row becomes the worst and the worst becomes the best, which shows how much each result rests on a few templates (risk R18).
+- **This is not the slice of the reference papers.** Up to this run the spec called the papers' slice "the first 10M lines". The first 10M lines hold 353,794 alert lines, not the 4,937 that Guan et al. (2025) report. Their code reads lines 160,000,000 to 170,000,000, and our count of alert lines in that block is 4,937. This was found after the result above was known. The numbers above therefore stay in the paper whatever another slice shows.
+
+**Thunderbird, lines 160M–170M: fixed before any result on it (D-48c6).** The same frozen parts and the same folds are run once on the slice of the reference papers. The v0.4 row is again "two models", and the same paired differences are read. Both slices are reported side by side. H4-T stays failed on Thunderbird whatever this slice shows, because the slice was chosen after the first result was known; it only says whether the failure depends on the slice. Known beforehand: the number of alert lines (4,937) and the window counts published for it.
+
+**Result on lines 160M–170M** (run E-8c4a, 2026-12-28, labels read once). 70,000 scored windows on 8 days, 539 of them anomalous.
+
+| System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 20 / false alarms of 3,547 |
+|---|---|---|---|---|---|
+| Routing-only | 0.024 | 1.000 | 0.046 [0.012, 0.227] | 22331 / 0 | 20 / 3547 |
+| Keyword | 0.047 | 0.974 | 0.089 [0.013, 0.686] | 10709 / 14 | – |
+| Qwen alone | 0.063 | 0.980 | 0.118 [0.022, 0.534] | 7886 / 11 | 15 / 310 |
+| Qwen, own confidence of at least 0.7 | 0.222 | 0.980 | **0.361** [0.118, 0.826] | 1855 / 11 | 14 / 151 |
+| Qwen, same model again | 0.041 | 0.980 | 0.078 [0.013, 0.534] | 12412 / 11 | – |
+| Two models (v0.4 without a severity field) | 0.137 | 0.874 | 0.237 [0.050, 0.779] | 2958 / 68 | 13 / 159 |
+
+Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119 [+0.022, +0.335]; − keyword: +0.148 [−0.037, +0.266]; − own confidence: −0.124 [−0.491, +0.256].
+
+- **The failure of the first slice depends on the slice.** Here gate 2 sees every anomalous window (routing-only misses none), and two models beat the same model again with an interval above 0. As fixed beforehand, H4-T still counts as failed on Thunderbird; the two slices disagree.
+- **A second model is not better than the first model's own confidence, on either slice.** Per template the two rules are nearly equal here (13 / 159 against 14 / 151), and on the first slice own confidence is better (23 / 58 against 16 / 51). Own confidence needs one LLM instead of two. The claim for logs without a severity must therefore be limited to "better than asking the same model again on one of two slices".
+- **Precision is low because a few flagged templates return in many windows.** One InfiniBand message (E2755) causes 1,836 of the 2,958 false-alarm windows of two models, and "rpc.statd startup failed" 528. Several of these lines read as real faults ("Failed to bring port to ACTIVE", "mount to NFS server 'panfs1' failed: server is down") that the administrators did not label as alerts. This is an observation after the labels were read, not a correction of the numbers.
+- **The intervals are wide:** 8 days and 20 faulty templates (risk R18).
+
+**BGL test, fixed before the labels are opened (D-ad4d).** All systems of table G are scored in one run (`scripts/compare_gates.py`) from predictions stored without test labels; those of v0.4 are committed in `results/bgl_test_v04/`.
+
+- The v0.4 row is `llm_severity`: Qwen's first answer confirmed by FATAL or FAILURE. It is gate 2 alone, as in the tables above. Gate 1 is not run behind it, because known-template windows hold at most 9 of the 805 anomalous test windows, and none once widened templates count as new (Section 2). Windows without a new template are therefore labelled normal, which can only cost recall.
+- Routing-only is the row of Section 3.5.1: a window is flagged if it holds a new template. The routing-only of v0.3 also flags what gate 1 flags (16 to 77 more windows, by seed); it is a separate row, `routing_gate1`. A first scoring run (E-2074) stopped on this difference in its input check, before any label was read.
+- "Higher" means: the mean F1 difference is above 0 and the lower bound of the 95% interval by day is above 0 for every detector seed. H1-T needs this against routing-only and keyword, the minimum bar also against detector-only, always-anomalous and unseen-sequence, H1-S against severity, H2-T against the v0.3 cascade together with fewer LLM calls, and H4-T against the same model again.
+- The v0.3 row uses LLM run 1 with detector seeds 0, 1 and 2 (D-2dfb).
+
+**Result on BGL test** (table G, run E-3e7d, 2026-12-28; full numbers in `results/bgl_test_v04/table_g.json`). The labels were read by two runs: E-3e7d scored every system, and E-3645, minutes later, gave the counts per template and the list of wrong templates, which table G does not hold. Both used the same stored predictions (identical files) and frozen code; nothing changed between them, and the window rows of v0.4 are equal. 9,497 windows on 61 days, 805 of them anomalous.
+
+| System | Precision | Recall | F1 [95%, by day] | False alarms / misses | New templates: faulty caught of 31 / false alarms of 632 |
+|---|---|---|---|---|---|
+| Routing-only | 0.163 | 1.000 | 0.280 [0.129, 0.598] | 4136 / 0 | 31 / 632 |
+| Keyword | 0.441 | 0.995 | 0.611 [0.484, 0.745] | 1016 / 4 | – |
+| Severity | 0.904 | 0.999 | 0.949 [0.917, 0.971] | 85 / 1 | 31 / 594 |
+| Qwen alone | 0.414 | 0.998 | 0.585 [0.482, 0.703] | 1135 / 2 | 30 / 52 |
+| Qwen, own confidence of at least 0.7 | 0.587 | 0.980 | 0.734 [0.629, 0.854] | 555 / 16 | 28 / 31 |
+| Qwen, same model again | 0.506 | 0.998 | 0.671 [0.548, 0.820] | 784 / 2 | – |
+| Two models, no severity | 0.623 | 0.922 | 0.743 [0.597, 0.912] | 450 / 63 | 27 / 27 |
+| **Qwen with severity (v0.4)** | 0.949 | 0.996 | **0.972** [0.952, 0.986] | 43 / 3 | 30 / 41 |
+| Two models with severity | 0.956 | 0.922 | 0.939 [0.898, 0.970] | 34 / 63 | 27 / 24 |
+| v0.3 cascade, 3 seeds | 0.334 | 1.000 | 0.500 ± 0.005 | 1609 / 0 | – |
+| LLM-only, v0.3 prompt | 0.179 | 1.000 | 0.303 [0.209, 0.416] | 3700 / 0 | – |
+| Detector-only (DeepLog) | 0.000 | 0.000 | 0.000 | 0 / 805 | – |
+| Unseen sequence | 0.137 | 0.991 | 0.241 [0.118, 0.489] | 5025 / 7 | – |
+| Always anomalous | 0.085 | 1.000 | 0.156 [0.087, 0.309] | 8692 / 0 | – |
+
+| Claim | F1 difference of v0.4 [95%, by day] | Outcome |
+|---|---|---|
+| H1-T | − routing-only +0.692 [+0.377, +0.847]; − keyword +0.361 [+0.233, +0.480] | Holds |
+| Minimum bar | also − unseen sequence +0.731, − always anomalous +0.816, − detector-only +0.972, every lower bound above 0.48 | Holds |
+| H1-S | − severity +0.023 [+0.008, +0.044] | Holds, by a small margin |
+| H2-T | − v0.3 cascade +0.472, lowest bound of the three seeds +0.365; LLM calls 663 against 197, 247 and 187 | **Fails**: higher F1, but more calls |
+| H4-T, BGL part | − same model again +0.301 [+0.156, +0.421] | Holds on BGL, failed on Thunderbird |
+
+- **Most of the result comes from the severity.** Severity alone reaches 0.949. The LLM removes 42 of its 85 false-alarm windows and adds 2 misses. Per template the difference is much larger: severity flags 594 harmless new templates, v0.4 flags 41. In windows it shows little, because the harmless templates of a crash dump mostly appear next to a labelled failure.
+- **Without severity the second LLM is not worth its cost.** Two models − own confidence: +0.009 [−0.176, +0.173]; two models − same model again: +0.072 [−0.004, +0.176]. This agrees with both Thunderbird slices.
+- **H2-T fails on the call count.** A call of v0.4 shows one line and returns one letter, a call of v0.3 shows a window of 100 lines, but the claim counts calls and is not reworded.
+- **What is left:** the largest false alarms are register and exception lines of dumps logged as FATAL (17 windows each, overlapping). The largest miss is E34, "floating point instr. enabled.....1", one of the two templates whose answer already changed on validation with the line asked.
+- BGL test is now used. A method changed after this point cannot take it as fresh evidence (D-ad4d).
+
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
@@ -444,7 +523,7 @@ Rules for reported numbers:
 
 ### 4.4 Protocol details
 
-- **v0.4, order of work.** (1) The prompt, the model files, the rules, the keyword list and the code are frozen and committed. (2) The LLM answers for all new templates of BGL (validation and test) and Thunderbird are produced and stored; no label is read. (3) Labels are joined once per dataset, for every system of the table at the same time. The BGL test labels are opened only with the user's explicit yes (D-c84d). A bug found after step 3 may be fixed, but both numbers are then reported.
+- **v0.4, order of work.** (1) The prompt, the model files, the rules, the keyword list and the code are frozen and committed. (2) The LLM answers for all new templates of BGL (validation and test) and Thunderbird are produced and stored; no label is read. (3) Labels are joined once per dataset, for every system of the table at the same time. The BGL test labels are opened only with the user's explicit yes (D-2dfb). A bug found after step 3 may be fixed, but both numbers are then reported.
 - **v0.4, repeated runs.** With pinned files on one machine the answers are deterministic, so v0.4 needs no repeated LLM runs; a sample of 50 templates is asked twice to check this. Gate 1 keeps its 3 seeds.
 - **Reproduction check.** Our DeepLog is checked once against the published HDFS number under the reference protocol: random split, top-g rule, g chosen by test F1 over g = 2…10, as LogADEmpirical does. It passes if F1 is within ±0.05 of 0.908 [Le & Zhang, 2022, Table 4]. Because g reads test labels, this number is a diagnostic: it appears only in an appendix, never in a results table (D-0a1b).
 - **Thresholds.** Detector-only is reported at the default threshold (99th percentile of validation scores, ρ = 1%) and across the ρ grid. No detection threshold reads validation or test labels. The cascade uses ρ = 1% in every main table.
@@ -554,15 +633,15 @@ The experiments use three public Loghub datasets: BGL as the main benchmark, Thu
 
 Figures below come from the cited papers. Our own counts are printed by the pipeline's `[data]` log section and replace these once Stage 3 and Stage 7 runs exist. The BGL column already uses ours (run `2026-12-03_bgl_prepare_seed0`, E-f3e8, see `docs/full_bgl_prepare.md`); the BGL line count and anomalous-line count match the paper.
 
-| | HDFS_v1 | BGL | Thunderbird (first 10M lines) |
-|---|---|---|---|
-| System | Hadoop file system, 203 EC2 nodes [Xu et al., 2009] | BlueGene/L supercomputer, LLNL | Thunderbird supercomputer, Sandia |
-| Lines | 11,175,629 | 4,747,963 | 10,000,000 |
-| Anomalous lines | – (labels per session) | 348,460 (7.34%) | 4,937 (0.049%) |
-| Label level | Session (`block_id`), from `anomaly_label.csv` | Line: first field `-` = normal, otherwise an alert category | Line, same convention as BGL |
-| Grouping | 575,061 sessions | 100-line windows: 47,479 (ours, 63 tail lines dropped; Guan et al.: 47,135) | 100-line windows: 99,997 |
-| Anomalous sequences | 16,838 (2.93%) | Ours: train part 3,369 (11.28%), val 628, test 805 (8.48%); Guan et al.: train part 4,009 (10.63%), test 817 (8.67%) | Train part 837 (1.05%); test 29 (0.15%) |
-| Test sequences (last 20%) | ≈ 115,000 | 9,497 (ours); Guan et al.: 9,427 | 20,000 |
+| | HDFS_v1 | BGL | Thunderbird, first 10M lines (ours) | Thunderbird, lines 160M–170M (Guan et al.) |
+|---|---|---|---|---|
+| System | Hadoop file system, 203 EC2 nodes [Xu et al., 2009] | BlueGene/L supercomputer, LLNL | Thunderbird supercomputer, Sandia | same |
+| Lines | 11,175,629 | 4,747,963 | 10,000,000 | 10,000,000 |
+| Anomalous lines | – (labels per session) | 348,460 (7.34%) | 353,794 (3.54%) | 4,937 (0.049%); our count agrees |
+| Label level | Session (`block_id`), from `anomaly_label.csv` | Line: first field `-` = normal, otherwise an alert category | Line, same convention as BGL | same |
+| Grouping | 575,061 sessions | 100-line windows: 47,479 (ours, 63 tail lines dropped; Guan et al.: 47,135) | 100-line windows: 100,000 | 100-line windows: 99,997 |
+| Anomalous sequences | 16,838 (2.93%) | Ours: train part 3,369 (11.28%), val 628, test 805 (8.48%); Guan et al.: train part 4,009 (10.63%), test 817 (8.67%) | 38,262 (38.3%); 31,278 in the 70,000 scored windows | Train part 837 (1.05%); test 29 (0.15%) |
+| Test sequences (last 20%) | ≈ 115,000 | 9,497 (ours); Guan et al.: 9,427 | – (rolling folds) | 20,000 |
 
 Sources: Guan et al. (2025) for line counts and window statistics; Xu et al. (2009) for HDFS system details.
 
@@ -580,8 +659,9 @@ Sources: Guan et al. (2025) for line counts and window statistics; Xu et al. (20
 | BGL | Severity is tied to the labels: every alert category assigned by the experts is logged as FATAL or FAILURE [Oliner & Stearley, 2007, Table 5], although 59% of the lines with these severities are not alerts | The severity rule is strong on BGL for a reason that need not hold elsewhere | The rule is a required baseline (H1-S), and Thunderbird tests the method without it |
 | BGL | Some labels differ from the plain meaning of the line: "ASSERT condition" of idoproxydb reads as a failure but is labelled normal | An LLM that reads correctly is counted wrong | Reported in the error analysis; the prompt is not changed for it |
 | BGL, Thunderbird | A window is anomalous if any one of its lines is | Larger windows inflate the anomaly ratio (for example 18% on BGL with 1-hour windows [Le & Zhang, 2022]) | Fixed 100-line windows, the same as the reference papers |
-| Thunderbird | Only about 29 anomalous windows in the test split | One wrong window changes recall by about 3 points | The rolling folds of Section 4.1 score most of the slice instead; no conclusion rests on the 20% test split alone |
-| Thunderbird | The anomaly ratio falls from 1.05% in the training part to 0.15% in the test split | Thresholds and detectors see a different distribution at test time | Stated as a threat to validity |
+| Thunderbird, first 10M lines | One InfiniBand template holds 353,659 of the 353,794 alert lines and also occurs on 59 lines labelled normal | Recall at window level is decided by whether that one template counts as known | Counts per template next to the window table (Section 4.3); reported as a failure of gate 2 |
+| Thunderbird, lines 160M–170M | Only 29 anomalous windows in the test split of the reference papers | One wrong window changes recall by about 3 points | The rolling folds of Section 4.1 score most of the slice instead; no conclusion rests on the 20% test split alone |
+| Thunderbird, lines 160M–170M | The anomaly ratio falls from 1.05% in the training part to 0.15% in the test split | Thresholds and detectors see a different distribution at test time | Stated as a threat to validity |
 | All | The datasets have been public for years | An LLM may have seen them during pre-training | Contamination check (Section 4.4) |
 
 ### 5.4 Preprocessing
@@ -892,7 +972,7 @@ The largest risk is that the LLM does not remove enough false positives, because
 | R15 | The LLM adds nothing over the keyword rule | On the pilot windows, the cascade's F1 is not above the keyword baseline's | None by design: the prompt is not tuned for accuracy | Report it as the answer to RQ1; the RQ4 analysis stands on its own |
 | R16 | The severity rule alone is as good as v0.4 on BGL | Validation interval of the difference already includes 0 | None: the rule and the prompt are frozen | Report H1-S as failed; the claim moves to logs without a severity (Thunderbird) and to the damage measurement |
 | R17 | The answer depends on the model: Llama with severity reaches 0.659 on the training folds, Qwen 0.958 | Model rows of table G | Average two models where there is no severity | Report both models everywhere; do not claim that any LLM will do |
-| R18 | Thunderbird has few distinct failing templates, so its result rests on few decisions | Number of new templates with an anomalous line, at evaluation | Rolling folds; counts per template | Report it as a case study; Spirit is the next candidate if the user agrees |
+| R18 | Thunderbird has few distinct failing templates, so its result rests on few decisions | Number of new templates with an anomalous line, at evaluation | Rolling folds; counts per template | **Occurred 2026-12-28** (23 new faulty templates; one known template is behind 30,395 of 30,399 misses). Report it as a case study; Spirit is the next candidate if the user agrees |
 | R13 | The hosted provider changes the model or its serving | Model name, precision or determinism agreement differs between runs | Log provider, precision and dates per run; run the main experiments in one short period | Re-run the new-template windows of the 3 runs (D-205e); report the difference |
 
 H3 or H4 being false is not a risk to the thesis: either is a valid answer to its research question and is reported as such. The same holds if the LLM loses to detector + filter on HDFS (Section 4.4).
