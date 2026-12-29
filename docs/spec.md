@@ -476,7 +476,7 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - **Precision is low because a few flagged templates return in many windows.** One InfiniBand message (E2755) causes 1,836 of the 2,958 false-alarm windows of two models, and "rpc.statd startup failed" 528. Several of these lines read as real faults ("Failed to bring port to ACTIVE", "mount to NFS server 'panfs1' failed: server is down") that the administrators did not label as alerts. This is an observation after the labels were read, not a correction of the numbers.
 - **The intervals are wide:** 8 days and 20 faulty templates (risk R18).
 
-**Table H, second part: the 70/10/20 split of Thunderbird** (runs E-310a and E-f04b, 2026-12-29). Same frozen prompt, models, rules and metrics (D-222a). Known templates come from the normal windows of the first 70%, the last 20% (20,000 windows) is scored. The scored windows are part of the folds above, so their labels had been read before: this is a second view of the same evidence, not new evidence, and the outcome of H4-T does not change. DeepLog and PCA are left out (Section 8.4, item 0).
+**Table H, second part: the 70/10/20 split of Thunderbird** (runs E-310a and E-4005, 2026-12-29). Same frozen prompt, models, rules and metrics (D-222a). Known templates come from the normal windows of the first 70%, the last 20% (20,000 windows) is scored. The scored windows are part of the folds above, so their labels had been read before: this is a second view of the same evidence, not new evidence, and the outcome of H4-T does not change. DeepLog and PCA are left out (Section 8.4, item 0).
 
 | System | First 10M lines: P / R | F1 [95%, by day] | False alarms / misses | Templates: caught of 7 / false alarms of 894 | Lines 160M–170M: P / R | F1 [95%, by day] | False alarms / misses | Templates: caught of 5 / false alarms of 1,587 |
 |---|---|---|---|---|---|---|---|---|
@@ -498,7 +498,7 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 
 - **The split agrees with the folds on the first slice:** two models is the worst row, and its four differences above are all below 0 with their intervals. Qwen alone catches all 7 new faulty templates and still misses 1,016 windows, so the anomalous lines of all those windows belong to templates that already count as known, the same weakness as on the folds.
 - **On lines 160M–170M the split cannot rank the systems:** 29 anomalous windows on 3 days. No interval excludes 0, and an advantage over the same model again, which the folds showed, is not shown here. The keyword rule has the highest F1 of all rows.
-- **Run conditions:** the tree of E-f04b differed from its commit only by the index line that E-310a had just added to `experiments/runs.jsonl`. A first start of the 10M run was stopped before anything was scored.
+- **Run conditions:** lines 160M–170M were first scored by E-f04b, whose tree was recorded as not clean, because E-310a had just added its index line to `experiments/runs.jsonl`. E-4005 repeats it from a clean tree at the user's request, with every LLM answer from the cache: the answers and predictions are byte-identical and all metrics are equal. A first start of the 10M run was stopped before anything was scored.
 
 **BGL test, fixed before the labels are opened (D-ad4d).** All systems of table G are scored in one run (`scripts/compare_gates.py`) from predictions stored without test labels; those of v0.4 are committed in `results/bgl_test_v04/`.
 
