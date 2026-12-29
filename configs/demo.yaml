@@ -11,7 +11,7 @@ index_file: experiments/runs.jsonl
 index_id: E-cfff  # third and last read of the BGL test labels (D-9767); the page reuses its files
 table_file: results/bgl_test_v04/table_g.json
 table_id: E-3e7d
-output: outputs/demo/bgl_test.html
+output: runs/demo/bgl_test.html  # not in git
 rule: llm_severity  # the v0.4 row on BGL
 counters: [severity, keyword, routing]  # alerts counted next to the rule
 cases: {seed: 0, per_kind: 3}  # drawn at random inside each kind, never picked by hand
