@@ -573,3 +573,7 @@ Why: User 2026-12-25, before the planned 2027-01-04: the rule was fixed before t
 ## D-bb50 · 2026-12-25 · scope · feat/stage-8-pilot
 Merged from feat/gate-baseline-tables, outside the Stage 8 plan: configs/aggregate.yaml, results/tables/bgl.md, results/tables/hdfs.md, src/cascadelad/evaluation/aggregate.py, tests/test_aggregate.py, tests/test_aggregate_config.py, tests/test_aggregate_script.py
 Why: User 2026-12-25 approved the separate plan for the S8-9 result tables and asked to merge that branch into feat/stage-8-pilot (2617580).
+
+## D-aab9 · 2026-12-29 · infra · claude/project-thread-mu7plo
+GitHub Actions runs two jobs, lint (ruff check, ruff format --check) and test (pytest), on every pull request, on Python 3.12 with the versions of uv.lock. main is protected: pull request only, both checks required, no approval required, no bypass, no force push. diff-cover stays in the local vf.
+Why: Nothing checked a pull request on GitHub before; approval is off because the only maintainer cannot approve their own pull request.
