@@ -1,0 +1,23 @@
+# @package _global_
+# Table H, second part: gate 2 on the chronological 70/10/20 split of Thunderbird, first 10M lines
+# (spec 4.1, 4.7). Same frozen prompt, models and rules as on the folds (D-222a); known templates come
+# from the normal training windows only, as on the BGL test split. The labels of this slice were read
+# before by the fold run, so this is a second view of the same evidence, not new evidence.
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: thunderbird
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_thunderbird_split
+
+template_gate:
+  name: "70/10/20 split, Thunderbird first 10M lines"
+  start: 80000  # first test window of 100,000
+  limit: null
+  known_until: 70000  # the training vocabulary
+  rules: [routing, keyword, none, own_confidence, same_model, two_models]
