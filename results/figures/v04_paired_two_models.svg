@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="688" height="162" viewBox="0 0 688 162" font-family="Helvetica, Arial, sans-serif">
+<rect width="688" height="162" fill="#ffffff"/>
+<text x="159.0" y="45.0" text-anchor="end" font-size="12" fill="#222222">Keyword</text>
+<text x="159.0" y="67.0" text-anchor="end" font-size="12" fill="#222222">LLM alone</text>
+<text x="159.0" y="89.0" text-anchor="end" font-size="12" fill="#222222">LLM, own confidence</text>
+<text x="159.0" y="111.0" text-anchor="end" font-size="12" fill="#222222">LLM, same model again</text>
+<text x="171.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">BGL test</text>
+<line x1="171.0" y1="30.0" x2="171.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="171.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.5</text>
+<line x1="207.8" y1="30.0" x2="207.8" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="207.8" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="244.5" y1="30.0" x2="244.5" y2="118.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="244.5" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="281.2" y1="30.0" x2="281.2" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="281.2" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="318.0" y1="30.0" x2="318.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="318.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<path d="M245.7 35.0V47.0M245.7 41.0H287.3M287.3 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="263.9" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M255.9 57.0V69.0M255.9 63.0H285.8M285.8 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="267.7" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M218.7 79.0V91.0M218.7 85.0H270.0M270.0 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="245.8" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M243.9 101.0V113.0M243.9 107.0H270.3M270.3 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="255.0" cy="107.0" r="2.8" fill="#222222"/>
+<text x="348.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">Thunderbird, first 10M</text>
+<line x1="348.0" y1="30.0" x2="348.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="348.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.5</text>
+<line x1="384.8" y1="30.0" x2="384.8" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="384.8" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="421.5" y1="30.0" x2="421.5" y2="118.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="421.5" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="458.2" y1="30.0" x2="458.2" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="458.2" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="495.0" y1="30.0" x2="495.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="495.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<path d="M414.7 35.0V47.0M414.7 41.0H421.5M421.5 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="419.8" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M412.4 57.0V69.0M412.4 63.0H421.4M421.4 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="419.1" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M414.1 79.0V91.0M414.1 85.0H421.5M421.5 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="419.7" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M412.4 101.0V113.0M412.4 107.0H421.4M421.4 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="419.1" cy="107.0" r="2.8" fill="#222222"/>
+<text x="525.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">Thunderbird, 160M–170M</text>
+<line x1="525.0" y1="30.0" x2="525.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="525.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.5</text>
+<line x1="561.8" y1="30.0" x2="561.8" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="561.8" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="598.5" y1="30.0" x2="598.5" y2="118.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="598.5" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="635.2" y1="30.0" x2="635.2" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="635.2" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="672.0" y1="30.0" x2="672.0" y2="118.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="672.0" y="133.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<path d="M593.1 35.0V47.0M593.1 41.0H637.6M637.6 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="620.3" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M601.8 57.0V69.0M601.8 63.0H647.7M647.7 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="616.1" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M526.4 79.0V91.0M526.4 85.0H636.2M636.2 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="580.3" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M603.4 101.0V113.0M603.4 107.0H647.7M647.7 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="621.9" cy="107.0" r="2.8" fill="#222222"/>
+<text x="421.5" y="153.0" text-anchor="middle" font-size="12" fill="#222222">F1 of two models minus F1 of the row, 95% interval by day</text>
+</svg>

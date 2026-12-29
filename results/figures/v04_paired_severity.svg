@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="688" height="184" viewBox="0 0 688 184" font-family="Helvetica, Arial, sans-serif">
+<rect width="688" height="184" fill="#ffffff"/>
+<text x="159.0" y="45.0" text-anchor="end" font-size="12" fill="#222222">Routing-only</text>
+<text x="159.0" y="67.0" text-anchor="end" font-size="12" fill="#222222">Keyword</text>
+<text x="159.0" y="89.0" text-anchor="end" font-size="12" fill="#222222">Severity</text>
+<text x="159.0" y="111.0" text-anchor="end" font-size="12" fill="#222222">LLM, own confidence</text>
+<text x="159.0" y="133.0" text-anchor="end" font-size="12" fill="#222222">LLM, same model again</text>
+<text x="171.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">BGL, 7 folds (design)</text>
+<line x1="171.0" y1="30.0" x2="171.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="171.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="200.4" y1="30.0" x2="200.4" y2="140.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="200.4" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="229.8" y1="30.0" x2="229.8" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="229.8" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="259.2" y1="30.0" x2="259.2" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="259.2" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<line x1="288.6" y1="30.0" x2="288.6" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="288.6" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.75</text>
+<line x1="318.0" y1="30.0" x2="318.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="318.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">1</text>
+<path d="M241.9 35.0V47.0M241.9 41.0H288.2M288.2 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="269.2" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M210.6 57.0V69.0M210.6 63.0H242.9M242.9 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="225.3" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M201.5 79.0V91.0M201.5 85.0H214.3M214.3 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="206.4" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M206.2 101.0V113.0M206.2 107.0H255.0M255.0 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="231.3" cy="107.0" r="2.8" fill="#222222"/>
+<path d="M207.6 123.0V135.0M207.6 129.0H254.5M254.5 123.0V135.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="232.0" cy="129.0" r="2.8" fill="#222222"/>
+<text x="348.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">BGL validation (design)</text>
+<line x1="348.0" y1="30.0" x2="348.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="348.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="377.4" y1="30.0" x2="377.4" y2="140.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="377.4" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="406.8" y1="30.0" x2="406.8" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="406.8" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="436.2" y1="30.0" x2="436.2" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="436.2" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<line x1="465.6" y1="30.0" x2="465.6" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="465.6" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.75</text>
+<line x1="495.0" y1="30.0" x2="495.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="495.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">1</text>
+<path d="M381.3 35.0V47.0M381.3 41.0H415.8M415.8 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="395.1" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M377.4 57.0V69.0M377.4 63.0H414.1M414.1 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="392.2" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M376.9 79.0V91.0M376.9 85.0H381.4M381.4 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="378.4" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M379.9 101.0V113.0M379.9 107.0H389.2M389.2 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="383.4" cy="107.0" r="2.8" fill="#222222"/>
+<path d="M376.8 123.0V135.0M376.8 129.0H385.1M385.1 123.0V135.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="379.8" cy="129.0" r="2.8" fill="#222222"/>
+<text x="525.0" y="18.0" text-anchor="start" font-size="12" fill="#222222">BGL test</text>
+<line x1="525.0" y1="30.0" x2="525.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="525.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">−0.25</text>
+<line x1="554.4" y1="30.0" x2="554.4" y2="140.0" stroke="#5f6368" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="554.4" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0</text>
+<line x1="583.8" y1="30.0" x2="583.8" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="583.8" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.25</text>
+<line x1="613.2" y1="30.0" x2="613.2" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="613.2" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.5</text>
+<line x1="642.6" y1="30.0" x2="642.6" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="642.6" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">0.75</text>
+<line x1="672.0" y1="30.0" x2="672.0" y2="140.0" stroke="#e3e5e8" stroke-width="1"/>
+<text x="672.0" y="155.0" text-anchor="middle" font-size="11" fill="#5f6368">1</text>
+<path d="M598.7 35.0V47.0M598.7 41.0H654.1M654.1 35.0V47.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="635.8" cy="41.0" r="2.8" fill="#222222"/>
+<path d="M581.9 57.0V69.0M581.9 63.0H610.8M610.8 57.0V69.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="596.9" cy="63.0" r="2.8" fill="#222222"/>
+<path d="M555.4 79.0V91.0M555.4 85.0H559.6M559.6 79.0V91.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="557.1" cy="85.0" r="2.8" fill="#222222"/>
+<path d="M568.2 101.0V113.0M568.2 107.0H595.1M595.1 101.0V113.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="582.4" cy="107.0" r="2.8" fill="#222222"/>
+<path d="M572.7 123.0V135.0M572.7 129.0H603.9M603.9 123.0V135.0" stroke="#222222" stroke-width="1.2" fill="none"/>
+<circle cx="589.8" cy="129.0" r="2.8" fill="#222222"/>
+<text x="421.5" y="175.0" text-anchor="middle" font-size="12" fill="#222222">F1 of LLM + severity (v0.4) minus F1 of the row, 95% interval by day</text>
+</svg>
