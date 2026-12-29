@@ -672,3 +672,11 @@ Why: User 2026-12-29 (decision card and approved plan). The method is frozen and
 ## D-a7ac · 2026-12-29 · demo · claude/project-thread-fc33cv
 The demo is one static HTML file, built by scripts/build_demo.py from stored runs (E-cfff, E-3e7d) and opened offline: no Streamlit, no live mode, file not committed. It shows what v0.4 stored (A/B/C probabilities, severity, lines of flagged templates) and drops DeepLog line scores, written reasons, the K/A selector and token counts. Closes Q14.
 Why: User 2026-12-29 (cards and approved plan). v0.4 runs no gate 1 on BGL and its LLM answers with one letter; Streamlit adds a dependency and a server.
+
+## D-f188 · 2026-12-29 · evaluation · claude/project-thread-x3qxof
+The A2' ablation (D-c7a2) runs gate 2 of v0.4 only, on BGL; no DeepLog retraining, no v0.3 cascade. Known templates then come from every earlier window, read without labels (template_gate.drop_known_anomalies=false). The option is added to the folds code frozen by D-222a, default unchanged. Prediction before any A2' run: recall falls sharply, on validation to at most about 0.22 (139 of 628 windows).
+Why: User 2026-12-29 (decision cards and approved plan). v0.4 runs no gate 1 on BGL.
+
+## D-5e81 · 2026-12-29 · evaluation · claude/project-thread-x3qxof
+The BGL test labels are read a fourth time, once, by two scoring commands run back to back: gate 2 under A2' and the v0.3 policy table (RQ4). Both only after the A2' predictions are stored.
+Why: User 2026-12-29 (decision card). A2' on test is an ablation, not fresh evidence (D-ad4d).
