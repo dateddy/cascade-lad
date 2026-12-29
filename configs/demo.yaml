@@ -1,0 +1,35 @@
+# Demo page (spec 11): replay of the stored BGL test results of v0.4. No model runs.
+# Run: python scripts/build_demo.py   (needs the run below in runs/ and data/raw/bgl/BGL.log)
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+hydra: {output_subdir: null, run: {dir: .}}
+run_dir: runs/2026-12-29_bgl_errors_test
+index_file: experiments/runs.jsonl
+index_id: E-cfff  # third and last read of the BGL test labels (D-9767); the page reuses its files
+table_file: results/bgl_test_v04/table_g.json
+table_id: E-3e7d
+output: outputs/demo/bgl_test.html
+rule: llm_severity  # the v0.4 row on BGL
+counters: [severity, keyword, routing]  # alerts counted next to the rule
+cases: {seed: 0, per_kind: 3}  # drawn at random inside each kind, never picked by hand
+systems:  # row of table G -> name on the page
+  llm_severity: Qwen with severity (v0.4)
+  severity: Severity
+  two_models_severity: Two models with severity
+  two_models: Two models, no severity
+  own_confidence: Qwen, own confidence of at least 0.7
+  same_model: Qwen, same model again
+  keyword: Keyword
+  none: Qwen alone
+  cascade_v03: v0.3 cascade, mean of 3 seeds
+  llm_only: LLM-only, v0.3 prompt
+  routing: Routing-only
+  unseen_sequence: Unseen sequence
+  always_anomaly: Always anomalous
+  detector_only: Detector-only (DeepLog)
+calls:  # row of table G -> entries of its llm_calls; the other rows stored no count
+  llm_severity: [v0.4]
+  cascade_v03: [cascade_v03_seed0, cascade_v03_seed1, cascade_v03_seed2]
