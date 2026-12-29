@@ -7,11 +7,23 @@ from pathlib import Path
 
 import pytest
 
-from cascadelad.evaluation.gate_tables import build, read_run
+from cascadelad.evaluation.gate_tables import (
+    build,
+    build_damage,
+    damage_shares,
+    load_runs,
+    read_run,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {"none": "LLM alone", "two_models": "Two models", "llm_severity": "Severity"}
 SHA = "a" * 40
+DAMAGE_DROPPED = ("own_confidence", "two_models", "llm_severity", "two_models_severity")
+
+
+def _damage(*windows):
+    return [{"template_id": f"E{i}", "text": None, "kind": "false alarm", "windows": w,
+             "line": f"line {i}"} for i, w in enumerate(windows)]  # fmt: skip
 
 
 def _write_run(root, name, state="clean", prompt="template_v1", main="qwen", severity=False):
@@ -27,6 +39,7 @@ def _write_run(root, name, state="clean", prompt="template_v1", main="qwen", sev
         "rows": {r: row for r in rules},
         "templates": {"none": {"tp": 4, "fp": 5, "fn": 1, "tn": 9}},
         "paired_f1": {"two_models - none": {"diff": 0.111, "low": -0.222, "high": 0.333}},
+        "damage": {"none": _damage(4, 2, 1, 0, 0, 0)},
         "prompt": prompt,
     }
     (run / "metrics.json").write_text(json.dumps(metrics))
@@ -37,6 +50,7 @@ def _record(i, run):
     metrics = json.loads((run / "metrics.json").read_text())
     flat = {f"{b}.{n}.{k}": v for b in ("rows", "templates", "paired_f1")
             for n, values in metrics[b].items() for k, v in values.items() if v == v}  # fmt: skip
+    flat |= {f"damage.{n}": json.dumps(v)[:200] for n, v in metrics["damage"].items()}  # as exp.py
     return {"id": f"E-{i}", "status": "ok", "dirty": 0, "sha": SHA[:7],
             "params": {"run_dir": f"runs/{run.name}"}, "metrics": flat}  # fmt: skip
 
@@ -52,6 +66,9 @@ def _cfg(tmp_path, **second):
         "periods": [{"title": f"P{i}", "evidence": "test", "id": f"E-{i}", "run": r.name}
                     for i, r in enumerate(runs)],
         "confirmation": LABELS, "pairs": [["two_models", "none"]],
+        "damage": {"title": "D", "notes": ["Damage note."], "table_file": str(tmp_path / "d.md"),
+                   "rules": {"none": "LLM alone"}, "top": 5, "detail": [["none"]],
+                   "line_width": 40},
     }  # fmt: skip
 
 
@@ -133,6 +150,81 @@ def test_output_is_the_same_twice(tmp_path):
     assert first == build(cfg).read_bytes()
 
 
+def _rewrite(cfg, tmp_path, windows=None, row=None, index=True, **first):
+    """Changes the damage of the rule `none` in P0, and its index entry unless `index` is off."""
+    run = tmp_path / "runs" / "p0"
+    metrics = json.loads((run / "metrics.json").read_text())
+    if windows is not None:
+        metrics["damage"]["none"] = _damage(*windows)
+    metrics["rows"]["none"].update(row or {})
+    metrics["damage"]["none"][0].update(first)
+    (run / "metrics.json").write_text(json.dumps(metrics))
+    if index:
+        path = Path(cfg["index_file"])
+        path.write_text(json.dumps(_record(0, run)) + "\n" + path.read_text().split("\n", 1)[1])
+    return cfg
+
+
+def test_damage_shares_are_copied_and_bounded(tmp_path):
+    cfg = _cfg(tmp_path)
+    shares = damage_shares(load_runs(cfg)["P0"], "none", 5)
+    assert shares == {"wrong_templates": 6, "wrong_windows": 10, "worst": 4, "top_at_most": 7}
+    text = build_damage(cfg).read_text(encoding="utf-8")
+    assert "| P0 | LLM alone | 6 | 10 | 40.0% | ≤ 70.0% |" in text
+    assert "| LLM alone | E0 | false alarm | `line 0` | 4 |" in text
+    assert "| E3 |" not in text  # touches no wrong window
+
+
+def test_five_worst_never_exceed_all_wrong_windows(tmp_path):
+    cfg = _rewrite(_cfg(tmp_path), tmp_path, (9, 9, 9, 9, 9, 9))
+    assert "| 10 | 90.0% | ≤ 100.0% |" in build_damage(cfg).read_text(encoding="utf-8")
+
+
+def test_upper_bound_is_never_rounded_down(tmp_path):
+    cfg = _rewrite(_cfg(tmp_path), tmp_path, (1, 0, 0, 0, 0, 0), {"fp": 2997, "fn": 3})
+    assert "| 3000 | 0.0% | ≤ 0.1% |" in build_damage(cfg).read_text(encoding="utf-8")
+
+
+def test_rule_without_wrong_windows_is_a_dash(tmp_path):
+    cfg = _rewrite(_cfg(tmp_path), tmp_path, (0, 0, 0, 0, 0, 0), {"fp": 0, "fn": 0})
+    assert "| P0 | LLM alone | 6 | 0 | – | – |" in build_damage(cfg).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("windows", "message"),
+    [((2, 4, 1, 0, 0, 0), "order"), ((11, 2, 1, 0, 0, 0), "more windows"), ((4, 2), "lists 2")],
+)
+def test_damage_that_disagrees_with_the_run_is_refused(tmp_path, windows, message):
+    with pytest.raises(ValueError, match=message):
+        build_damage(_rewrite(_cfg(tmp_path), tmp_path, windows))
+
+
+def test_damage_that_disagrees_with_the_index_is_refused(tmp_path):
+    cfg = _rewrite(_cfg(tmp_path), tmp_path, (3, 2, 1, 0, 0, 0), index=False)
+    with pytest.raises(ValueError, match="p0, E-0: damage.none"):
+        build_damage(cfg)
+
+
+def test_run_without_damage_is_refused(tmp_path):
+    cfg = _cfg(tmp_path)
+    cfg["damage"]["rules"] = {"two_models": "Two models"}  # scored, but no list of templates
+    with pytest.raises(ValueError, match="p0: no damage stored for two_models"):
+        build_damage(cfg)
+
+
+def test_damage_rule_that_no_run_stored_is_refused(tmp_path):
+    cfg = _cfg(tmp_path)
+    cfg["damage"]["detail"] = [["nome"]]
+    with pytest.raises(ValueError, match="no run stored"):
+        build_damage(cfg)
+
+
+def test_log_line_cannot_break_the_table(tmp_path):
+    line = "a|b `c`\n" + "x" * 99
+    text = build_damage(_rewrite(_cfg(tmp_path), tmp_path, line=line)).read_text(encoding="utf-8")
+    assert "| `a\\|b 'c' " + "x" * 31 + "…` | 4 |" in text
+
+
 def test_script_writes_the_table(tmp_path):
     cfg = _cfg(tmp_path)
     keys = ("runs_dir", "index_file", "table_file")
@@ -142,8 +234,14 @@ def test_script_writes_the_table(tmp_path):
     result = subprocess.run(
         [sys.executable, "scripts/gate_tables.py", f"periods=[{periods}]",
          *(f"{k}={Path(cfg[k]).as_posix()}" for k in keys),
-         *(f"~confirmation.{rule}" for rule in dropped), "pairs=[[two_models,none]]"],
+         *(f"~confirmation.{rule}" for rule in dropped), "pairs=[[two_models,none]]",
+         f"damage.table_file={Path(cfg['damage']['table_file']).as_posix()}",
+         "damage.detail=[[none]]",
+         *(f"~damage.rules.{rule}" for rule in DAMAGE_DROPPED)],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     assert result.returncode == 0, result.stderr
+    assert "| P0 | None (LLM alone) | 6 | 10 |" in Path(cfg["damage"]["table_file"]).read_text(
+        "utf-8"
+    )
     assert "| Second model | 0.432" in Path(cfg["table_file"]).read_text(encoding="utf-8")

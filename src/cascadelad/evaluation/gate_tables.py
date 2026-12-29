@@ -1,4 +1,4 @@
-"""Ablation tables of gate 2 (spec v0.4, 4.5) from the metrics of stored runs.
+"""Tables of gate 2 (spec v0.4, 4.2 and 4.5) from the metrics of stored runs.
 
 Reads only what the named runs wrote and the run index. No log, label or prediction is opened.
 """
@@ -62,6 +62,12 @@ def check_index(run: GateRun, record: Mapping) -> None:
         for name, values in run.metrics[block].items()
         for key, value in values.items()
     }
+    # The index keeps the first 200 characters of a list: enough for the id of the worst template,
+    # not for the others. Their numbers are checked against the run itself in damage_shares.
+    for rule, worst in run.metrics.get("damage", {}).items():
+        kept = record["metrics"].get(f"damage.{rule}")
+        if not kept or not json.dumps(worst).startswith(kept):
+            problems.append(f"damage.{rule} differs from the index")
     logged = {k: v for k, v in record["metrics"].items() if k.split(".")[0] in BLOCKS}
     for path in {**stored, **logged}:  # both ways: a rule cut from the copy would print a dash
         value, other = stored.get(path), logged.get(path)
@@ -116,15 +122,27 @@ def period_table(
     return _table(["Rule", *runs], rows)
 
 
-def build(cfg: Mapping) -> Path:
-    """Check the runs, then write the table file; every number is copied from a stored run."""
+def load_runs(cfg: Mapping) -> dict[str, GateRun]:
+    """The checked runs of a table, by the title of their period."""
     lines = Path(cfg["index_file"]).read_text(encoding="utf-8").splitlines()
     index = {r["id"]: r for r in map(json.loads, filter(None, lines))}
-    periods, labels = cfg["periods"], cfg["confirmation"]
+    periods = cfg["periods"]
     runs = {p["title"]: read_run(Path(cfg["runs_dir"]) / p["run"]) for p in periods}
     for p in periods:
         check_index(runs[p["title"]], index[p["id"]])
     check_frozen(list(runs.values()))
+    return runs
+
+
+def _write(path: Path, parts: Sequence[str]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
+def build(cfg: Mapping) -> Path:
+    """Check the runs, then write the table file; every number is copied from a stored run."""
+    runs, periods, labels = load_runs(cfg), cfg["periods"], cfg["confirmation"]
     pairs = {f"{a} - {b}": f"{labels[a]} − {labels[b]}" for a, b in cfg["pairs"]}
     stored = {k for r in runs.values() for block in ("rows", "paired_f1") for k in r.metrics[block]}
     unknown = {*labels, *pairs} - stored
@@ -154,7 +172,77 @@ def build(cfg: Mapping) -> Path:
         "## Paired differences in F1 [95% interval by day]",
         period_table(runs, "paired_f1", pairs, _difference),
     ]
-    path = Path(cfg["table_file"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n\n".join(parts) + "\n", encoding="utf-8", newline="\n")
-    return path
+    return _write(Path(cfg["table_file"]), parts)
+
+
+def damage_shares(run: GateRun, rule: str, top: int) -> dict[str, int]:
+    """Wrong windows of a rule, and how many of them its worst templates occur in.
+
+    A run stores the count of each template, not the windows. Two templates can share a window, so
+    the sum over several is an upper bound; the count of the worst one is exact.
+    """
+    row, counts = run.metrics["rows"][rule], run.metrics["templates"].get(rule)
+    listed = run.metrics.get("damage", {}).get(rule)
+    if counts is None or listed is None:
+        raise ValueError(f"{run.name}: no damage stored for {rule}")
+    wrong, templates = row["fp"] + row["fn"], counts["fp"] + counts["fn"]
+    windows = [d["windows"] for d in listed]
+    if len(windows) < min(top, templates):
+        raise ValueError(f"{run.name}, {rule}: lists {len(windows)} of {templates} templates")
+    if windows != sorted(windows, reverse=True):
+        raise ValueError(f"{run.name}, {rule}: damage is not in decreasing order")
+    if windows and windows[0] > wrong:
+        raise ValueError(f"{run.name}, {rule}: a template has more windows than are wrong")
+    return {
+        "wrong_templates": templates,
+        "wrong_windows": wrong,
+        "worst": windows[0] if windows else 0,
+        "top_at_most": min(wrong, sum(windows[:top])),
+    }
+
+
+def _log_line(line: str, width: int) -> str:
+    line = " ".join(line.split()).replace("`", "'")
+    line = line if len(line) <= width else line[: width - 1] + "…"
+    return "`" + line.replace("|", "\\|") + "`"
+
+
+def build_damage(cfg: Mapping) -> Path:
+    """Write the damage of wrong answers per template (spec 4.2), from the same checked runs."""
+    runs, own = load_runs(cfg), cfg["damage"]
+    labels, top = own["rules"], own["top"]
+    unknown = {*labels, *(r for rules in own["detail"] for r in rules)}
+    unknown -= {k for r in runs.values() for k in r.metrics["rows"]}
+    if unknown:
+        raise ValueError(f"no run stored {sorted(unknown)}")
+    shares, worst = [], []
+    for title, run in runs.items():
+        for rule, label in labels.items():
+            if rule not in run.metrics["rows"]:
+                continue  # Thunderbird has no severity
+            d = damage_shares(run, rule, top)
+            wrong = d["wrong_windows"]
+            up = -(-1000 * d["top_at_most"] // wrong) / 1000 if wrong else 0  # rounded up
+            shares.append([title, label, str(d["wrong_templates"]), str(wrong),
+                           f"{d['worst'] / wrong:.1%}" if wrong else NA,
+                           f"≤ {up:.1%}" if wrong else NA])  # fmt: skip
+        rows = []
+        for rules in own["detail"]:  # the first of these rules that the run scored
+            rule = next((r for r in rules if r in run.metrics["rows"]), None)
+            listed = run.metrics["damage"][rule][:top] if rule else []
+            rows += [[labels[rule], d["template_id"], d["kind"],
+                      _log_line(d["line"], own["line_width"]), str(d["windows"])]
+                     for d in listed if d["windows"]]  # fmt: skip
+        header = ["Rule", "Template", "Error", "First line asked about", "Wrong windows"]
+        worst += [f"### {title}", _table(header, rows, 4)]
+    header = ["Period", "Rule", "Wrong templates", "Wrong windows", "With the worst template",
+              f"With the {top} worst"]  # fmt: skip
+    return _write(Path(own["table_file"]), [
+        f"# {own['title']}",
+        "Generated by scripts/gate_tables.py from stored runs; do not edit by hand.",
+        *own["notes"],
+        "## Share of the wrong windows",
+        _table(header, shares, 2),
+        f"## The {top} worst templates",
+        *worst,
+    ])  # fmt: skip
