@@ -672,3 +672,7 @@ Why: User 2026-12-29 (decision card and approved plan). The method is frozen and
 ## D-a7ac · 2026-12-29 · demo · claude/project-thread-fc33cv
 The demo is one static HTML file, built by scripts/build_demo.py from stored runs (E-cfff, E-3e7d) and opened offline: no Streamlit, no live mode, file not committed. It shows what v0.4 stored (A/B/C probabilities, severity, lines of flagged templates) and drops DeepLog line scores, written reasons, the K/A selector and token counts. Closes Q14.
 Why: User 2026-12-29 (cards and approved plan). v0.4 runs no gate 1 on BGL and its LLM answers with one letter; Streamlit adds a dependency and a server.
+
+## D-2590 · 2026-12-29 · paper · claude/project-thread-bqlbp3
+The paper's claims follow the v0.4 results: on BGL most of the advantage comes from the severity (F1 0.949 alone, 0.972 with the LLM, 0.585 LLM alone); a second LLM is not a reliable substitute where the log has no severity. H1-T, H1-S, H2-T and H4-T keep their wording; their outcomes are added next to them, H2-T and the Thunderbird part of H4-T as failed.
+Why: User 2026-12-29 (approved plan). The old text promised a second model where there is no severity and far fewer LLM calls; the results support neither. Method, data and metrics stay frozen.
