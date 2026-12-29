@@ -19,6 +19,8 @@ periods:
   - {title: "7 folds, A2'", evidence: ablation, id: E-5772, run: 2026-12-29_bgl_template_gate_folds_a2prime, drop_known_anomalies: false}
   - {title: "Validation, A2", evidence: design, id: E-3463, run: 2026-12-28_bgl_template_gate_val_v2}
   - {title: "Validation, A2'", evidence: ablation, id: E-b042, run: 2026-12-29_bgl_template_gate_val_a2prime_r2, drop_known_anomalies: false}
+  - {title: "Test, A2", evidence: test, id: E-3645, run: 2026-12-28_bgl_template_gate_test}
+  - {title: "Test, A2'", evidence: ablation, id: E-978f, run: 2026-12-29_bgl_template_gate_test_a2prime, drop_known_anomalies: false}
 
 confirmation:  # rule -> label, in the order of the rows
   routing: Routing-only
