@@ -1,0 +1,40 @@
+# Ablation of the source of confirmation in gate 2 (spec v0.4, 4.5), from stored runs.
+# Run: python scripts/gate_tables.py
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+title: "Gate 2 of v0.4: which source confirms the answer of the LLM"
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored runs must equal their entry here
+table_file: results/tables/v04_confirmation.md
+notes:
+  - "Gate 2 trains nothing and has no threshold to choose, so there are no seeds; the uncertainty is the bootstrap by calendar day."
+  - "A dash means that no run stored the number. Thunderbird records no severity. The rule that asks the same model again judges windows, not templates. On rolling folds a template counts once per fold."
+
+periods:
+  - {title: "BGL, 7 folds", evidence: design, id: E-f6a3, run: 2026-12-28_bgl_template_gate_folds_v2}
+  - {title: "BGL validation", evidence: design, id: E-3463, run: 2026-12-28_bgl_template_gate_val_v2}
+  - {title: "BGL test", evidence: test, id: E-3645, run: 2026-12-28_bgl_template_gate_test}
+  - {title: "Thunderbird, first 10M", evidence: test, id: E-67f8, run: 2026-12-28_thunderbird_template_gate_folds_r2}
+  - {title: "Thunderbird, 160M-170M", evidence: "test, slice added later (D-48c6)", id: E-8c4a, run: 2026-12-28_thunderbird160m_template_gate_folds}
+
+confirmation:  # rule -> label, in the order of the rows
+  none: None (LLM alone)
+  own_confidence: Own confidence
+  same_model: Same model again
+  two_models: Second model
+  llm_severity: Severity
+  two_models_severity: Second model and severity
+pairs:  # only pairs that the runs stored
+  - [llm_severity, same_model]
+  - [llm_severity, own_confidence]
+  - [two_models, none]
+  - [two_models, same_model]
+  - [two_models, own_confidence]
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .
