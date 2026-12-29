@@ -1,4 +1,4 @@
-# Ablation of the source of confirmation in gate 2 (spec v0.4, 4.5), from stored runs.
+# Source of confirmation (spec v0.4, 4.5) and damage per template (4.2) in gate 2, from stored runs.
 # Run: python scripts/gate_tables.py
 defaults:
   - _self_
@@ -33,6 +33,27 @@ pairs:  # only pairs that the runs stored
   - [two_models, none]
   - [two_models, same_model]
   - [two_models, own_confidence]
+
+damage:  # second file, from the same runs
+  title: "Gate 2 of v0.4: damage of wrong answers per template"
+  table_file: results/tables/v04_damage.md
+  notes:
+    - "Runs, commits, prompt and models: v04_confirmation.md. A wrong window is a false alarm or a miss of the rule. A wrong template is a harmless one that is flagged or a faulty one that is not."
+    - "A window counts for a template that occurs in it. This does not prove that the template is the cause: on BGL test, the missed template E34 (stored in the run, below the five listed here) occurs in more wrong windows than the severity rule misses, so some of them are false alarms raised by another template."
+    - "The share of the worst template is exact. The runs store no windows per template, and wrong templates can share a window, so the share of several templates is an upper bound; near 100% it says nothing."
+    - "Only new templates count, since gate 2 asks about no other. On the first 10M lines of Thunderbird nearly all misses come from a template that was already known (E870, spec 4.3), so the shares are small there."
+    - "On rolling folds a template counts once per fold. The rule that asks the same model again judges windows, so it is not listed. Templates without a wrong window are left out of the lists."
+  top: 5  # spec 4.2
+  rules:
+    none: None (LLM alone)
+    own_confidence: Own confidence
+    two_models: Second model
+    llm_severity: Severity
+    two_models_severity: Second model and severity
+  detail:  # one list per entry: the first rule that the run scored
+    - [none]
+    - [llm_severity, two_models]
+  line_width: 90
 
 hydra:
   output_subdir: null
