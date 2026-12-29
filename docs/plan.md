@@ -243,7 +243,7 @@ Runs before Stage 10; its results are the main results of the thesis, and Stage 
 ## Stage 10: Analysis and demo
 - RQ4 table: new-template windows per registry policy (false positives cleared, anomalies lost, J); registry statistics; windows decided wrongly by a settled state.
 - Error analysis of LLM decisions (spec 9.2, item 3). Template label purity is computed here, after all runs, never used to design anything. **BGL done 2026-12-29** (new templates, `results/tables/bgl_llm_errors.md`, spec 4.3).
-- Demo (spec 11), replay mode on the frozen BGL outputs.
+- Demo (spec 11), replay mode on the frozen BGL outputs. **Page built 2026-12-29** (`scripts/build_demo.py`); the rehearsal is open.
 
 **Done when:** the RQ4 table and the demo exist and every number in them comes from a logged run (spec 10.3).
 
