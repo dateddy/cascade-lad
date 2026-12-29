@@ -136,6 +136,40 @@ def test_second_run_calls_no_model(tmp_path):
     assert first["paired_f1"] == second["paired_f1"]
 
 
+def test_evidence_holds_every_labelled_line_and_changes_nothing_else(tmp_path):
+    plain, stored = run_dir(tmp_path), run_dir(tmp_path, "stored")
+    first = run(make_cfg(tmp_path), plain, LOG, models())
+    second = run(make_cfg(tmp_path, store_evidence=True), stored, LOG, models())
+    assert first["rows"]["none"] == pytest.approx(second["rows"]["none"], nan_ok=True)
+    assert not (plain / "evidence.parquet").exists()
+    lines = pd.read_parquet(stored / "evidence.parquet")
+    # The special line of windows 4 to 8 is new; window 9 repeats a template that is known by then.
+    assert lines["line_pos"].tolist() == [w * SIZE + 2 for w in (4, 5, 6, 7, 8)]
+    assert lines["window"].tolist() == [4, 5, 6, 7, 8]
+    assert lines["anomalous"].tolist() == [True, False, False, False, True]
+    assert lines["severe"].tolist() == [True, True, False, False, True]
+    assert lines["template_id"].notna().all()
+
+
+def test_evidence_keeps_an_anomalous_line_of_a_known_template(tmp_path):
+    cfg = make_cfg(tmp_path)
+    path = tmp_path / "BGL.log"
+    lines = path.read_text().splitlines()
+    lines[9 * SIZE + 2] = "KERN" + lines[9 * SIZE + 2][1:]
+    path.write_text("\n".join(lines) + "\n")
+    cfg["template_gate"]["store_evidence"] = True
+    run(cfg, run_dir(tmp_path), LOG, models())
+    last = pd.read_parquet(tmp_path / "run" / "evidence.parquet").iloc[-1]
+    assert last["window"] == 9 and last["anomalous"] and pd.isna(last["template_id"])
+
+
+def test_evidence_and_answers_only_exclude_each_other(tmp_path):
+    cfg = answers_cfg(tmp_path)
+    cfg["template_gate"]["store_evidence"] = True
+    with pytest.raises(ValueError, match="store_evidence"):
+        run(cfg, run_dir(tmp_path), LOG, models())
+
+
 def test_window_after_the_limit_is_never_read(tmp_path):
     cfg = make_cfg(tmp_path)
     period = load_period(cfg["dataset"], 10)
