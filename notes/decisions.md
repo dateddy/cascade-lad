@@ -662,6 +662,9 @@ Why: User 2026-12-28 (decision card), after the result on the first 10M lines wa
 The BGL test labels are opened now, once, for every system: v0.4 (stored answers E-9f5e) and the v0.3 row (LLM run 1, D-2dfb). After this BGL test is no longer fresh evidence for any changed method.
 Why: User 2026-12-28 (decision card), after the result on both Thunderbird slices. The v0.4 row on BGL uses severity and does not depend on the part that is weak on Thunderbird.
 
+## D-5b23 · 2026-12-29 · demo · claude/project-thread-j1f3vh
+The demo is a static HTML page: one command writes one self-contained file from stored runs. No new dependency.
+Why: User 2026-12-29 (decision card), closes Q14. The demo only replays stored results, and one file opens without a network at the defense.
 ## D-9767 · 2026-12-29 · evaluation · claude/project-thread-9iu3yk
 BGL test labels are read a third time (E-cfff), only for the error analysis and the demo. evidence.parquet of that run holds every labelled line, so neither needs another read. Causes of LLM errors were fixed on the folds and validation before it.
 Why: User 2026-12-29 (decision card and approved plan). The method is frozen and the predictions were stored, so the read cannot change a result.
