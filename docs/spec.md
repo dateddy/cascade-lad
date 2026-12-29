@@ -1,6 +1,6 @@
 # Research Spec v0.4: Unsupervised Anomaly Detection in Large-Scale System Event Sequences
 
-*Last updated: 2026-12-28. Sections 1–12 written; section 0 to be written last.*
+*Last updated: 2026-12-29. Sections 1–12 written; section 0 to be written last.*
 
 *v0.4 (2026-12-28, after the pilot and before any test label is joined with an LLM verdict; D-14b6, D-8295, D-7b43, D-87b3): gate 2 asks the LLM once per new template instead of once per window, with three answer classes, and a template is flagged only when a second, independent source agrees: the severity the log itself records, or a second LLM where the log records none. The severity rule becomes a required baseline. Labels inside the training period may be used to choose the question and the rule. Thunderbird returns as a second dataset for gate 2. The LLMs run locally from pinned files. The v0.3 cascade stays unchanged as a comparison row; text about it is marked "v0.3". LogPipe and DA-MLAD have been read in full. Changed sections: 1.4, 2, 3.5–3.7, 4, 5, 6, 7, 8, 9, 10, 12, References.*
 
@@ -515,6 +515,23 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - **H2-T fails on the call count.** A call of v0.4 shows one line and returns one letter, a call of v0.3 shows a window of 100 lines, but the claim counts calls and is not reworded.
 - **What is left:** the largest false alarms are register and exception lines of dumps logged as FATAL (17 windows each, overlapping). The largest miss is E34, "floating point instr. enabled.....1", one of the two templates whose answer already changed on validation with the line asked.
 - BGL test is now used. A method changed after this point cannot take it as fresh evidence (D-ad4d).
+
+**Why the LLM is wrong (error analysis; Section 9.2, item 3).** A decision is wrong if Qwen's first answer alone, without the severity, disagrees with the label of a new template. The full table with the folds and validation is `results/tables/bgl_llm_errors.md` (runs E-5069, E-4ce5, E-cfff, 2026-12-29). The test labels were read a third time for it, with the user's yes; answers, predictions and metrics equal those of E-3645, no LLM was called, and the labelled lines are stored so that the demo needs no further read. On test:
+
+| Cause | False alarms / misses, templates | Cleared by severity | Windows | Example |
+|---|---|---|---|---|
+| Line of a dump | 22 / 1 | 0 | 26 | "uncorrectable error...0" |
+| User's job or file | 4 / 0 | 3 | 329 | "ciod: Received signal 15, code=0" |
+| Retried or corrected | 3 / 0 | 3 | 585 | "2 tree receiver 0 in re-synch state event(s) … detected" |
+| Status report | 1 / 0 | 1 | 56 | "Node card status: no ALERTs are active. … PGOOD ERROR LATCH IS ACTIVE" |
+| Reads as a fault, label says normal | 21 / 0 | 3 | 161 | "Temperature Over Limit on link card" |
+| Other | 1 / 0 | 1 | 25 | "PrepareForService shutting down Node card" |
+| All | 52 / 1 | 11 | 1136 | |
+
+- **A few templates do most of the damage.** Four templates (E1029, E1087, E1328, E1148) touch 1,036 of the 1,135 false-alarm windows. The severity clears all four, which is why it helps so much in windows although it clears only 11 of 52 templates.
+- **What is left in v0.4** is 43 false-alarm windows: 25 hold a dump line, 16 a line that reads as a fault, 2 a user's job. A dump prints error names with the value 0 and is logged as FATAL, so both sources are wrong together.
+- **Part of the errors may lie in the labels.** 21 of the 52 false alarms on test, and 41 of 90 on the folds, state a failure in plain words. This is a reading, not a correction of the numbers.
+- **Limits.** Causes and definitions were fixed on the folds and validation before the third read (commit 545cc4c), but Claude assigned them, with no second rater; one template has one cause, the first definition that fits. The analysis describes the errors and changes nothing in the method.
 
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.

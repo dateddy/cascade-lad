@@ -14,6 +14,7 @@ output: results/tables/bgl_llm_errors.md
 periods:  # column -> run with evidence.parquet
   7 folds: 2026-12-29_bgl_errors_folds
   Validation: 2026-12-29_bgl_errors_val
+  Test: 2026-12-29_bgl_errors_test
 causes:
   dump_line:
     label: Line of a dump
@@ -36,11 +37,17 @@ causes:
   other:
     label: Other
     definition: None of the above.
-templates:  # Drain id -> one cause, for every period in which the template is judged wrongly
-  dump_line: [E21, E23, E24, E25, E26, E27, E28, E101, E103, E104, E105, E112, E113, E118, E120, E125, E126, E128, E350, E369, E822, E872]
-  user_job: [E145, E266, E364, E380]
-  handled: [E171, E543, E576]
+templates:  # Drain id -> one cause, for every period in which the template is judged wrongly;
+  # the second line of a list was added after the test labels were read
+  dump_line: [E21, E23, E24, E25, E26, E27, E28, E101, E103, E104, E105, E112, E113, E118, E120, E125, E126, E128, E350, E369, E822, E872,
+    E34, E1041, E1044, E1056, E1061, E1062, E1063, E1064, E1076, E1150]
+  user_job: [E145, E266, E364, E380,
+    E1087, E1516]
+  handled: [E171, E543, E576,
+    E1029, E1328]
   status_report: [E143, E297, E309, E798, E799, E800]
   no_context: [E282, E310, E440]
-  unlabelled_fault: [E256, E258, E295, E296, E298, E299, E300, E301, E303, E323, E324, E325, E326, E349, E378, E509, E510, E513, E516, E517, E518, E521, E529, E530, E531, E532, E534, E535, E536, E537, E538, E539, E540, E541, E542, E561, E562, E563, E564, E796, E797, E810]
-  other: []
+  unlabelled_fault: [E256, E258, E295, E296, E298, E299, E300, E301, E303, E323, E324, E325, E326, E349, E378, E509, E510, E513, E516, E517, E518, E521, E529, E530, E531, E532, E534, E535, E536, E537, E538, E539, E540, E541, E542, E561, E562, E563, E564, E796, E797, E810,
+    E329, E974, E975, E1001, E1093, E1108, E1109, E1110, E1111, E1112, E1113, E1114, E1115, E1116, E1117, E1118, E1119, E1120, E1121, E1148]
+  other: [
+    E1088]
