@@ -1,11 +1,13 @@
 """Ablation tables from stored gate runs: numbers are copied, and doubtful runs are refused."""
 
+import importlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from omegaconf import OmegaConf
 
 from cascadelad.evaluation.gate_tables import (
     build,
@@ -250,6 +252,33 @@ def test_log_line_cannot_break_the_table(tmp_path):
     assert "| `a\\|b 'c' " + "x" * 31 + "…` | 4 |" in text
 
 
+def _set_history(cfg, i, **gate):
+    path = Path(cfg["runs_dir"]) / cfg["periods"][i]["run"] / "config.yaml"
+    config = json.loads(path.read_text())
+    config["template_gate"].update(gate)
+    path.write_text(json.dumps(config))
+
+
+@pytest.mark.parametrize("stored, said", [(False, None), (False, True), (True, False)])
+def test_column_with_the_wrong_history_raises(tmp_path, stored, said):
+    cfg = _cfg(tmp_path)
+    _set_history(cfg, 1, drop_known_anomalies=stored)
+    if said is not None:
+        cfg["periods"][1]["drop_known_anomalies"] = said
+    with pytest.raises(ValueError, match="p1: drop_known_anomalies"):
+        build(cfg)
+    cfg["periods"][1]["drop_known_anomalies"] = stored
+    build(cfg)
+
+
+def test_run_without_the_key_counts_as_filtered(tmp_path):
+    cfg = _cfg(tmp_path)
+    assert all(r.drop_known_anomalies for r in load_runs(cfg).values())
+    cfg["periods"][0]["drop_known_anomalies"] = False
+    with pytest.raises(ValueError, match="p0: drop_known_anomalies"):
+        load_runs(cfg)
+
+
 def test_script_writes_the_table(tmp_path):
     cfg = _cfg(tmp_path)
     keys = ("runs_dir", "index_file", "table_file")
@@ -270,6 +299,15 @@ def test_script_writes_the_table(tmp_path):
         "utf-8"
     )
     assert "| Second model | 0.432" in Path(cfg["table_file"]).read_text(encoding="utf-8")
+
+
+def test_script_without_damage_writes_one_table(tmp_path, monkeypatch):
+    cfg = _cfg(tmp_path)
+    damage = cfg.pop("damage")
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    module = importlib.import_module("gate_tables")
+    module.main.__wrapped__(OmegaConf.create(cfg))
+    assert Path(cfg["table_file"]).is_file() and not Path(damage["table_file"]).exists()
 
 
 def test_model_table_holds_the_stored_numbers(tmp_path):

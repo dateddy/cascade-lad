@@ -25,6 +25,7 @@ class GateRun:
     sha: str
     metrics: dict
     models: dict[str, tuple[str, str]]  # role -> (model, provider)
+    drop_known_anomalies: bool  # False: the history of assumption A2' (spec 3.6)
 
 
 def read_run(run_dir: Path) -> GateRun:
@@ -40,12 +41,12 @@ def read_run(run_dir: Path) -> GateRun:
     if absent:
         raise ValueError(f"{run_dir.name}: metrics.json has no {', '.join(absent)}")
     config = OmegaConf.to_container(OmegaConf.load(run_dir / "config.yaml"), resolve=True)
+    gate = config["template_gate"]
     models = {
-        role: (m["model"], m["provider"])
-        for role, m in config["template_gate"]["models"].items()
-        if m is not None
+        role: (m["model"], m["provider"]) for role, m in gate["models"].items() if m is not None
     }
-    return GateRun(run_dir.name, sha, metrics, models)
+    # Runs from before the option existed dropped them.
+    return GateRun(run_dir.name, sha, metrics, models, gate.get("drop_known_anomalies", True))
 
 
 def check_index(run: GateRun, record: Mapping) -> None:
@@ -130,6 +131,11 @@ def _checked_runs(cfg: Mapping, entries: Sequence[Mapping]) -> list[GateRun]:
     runs = [read_run(Path(cfg["runs_dir"]) / e["run"]) for e in entries]
     for entry, run in zip(entries, runs, strict=True):
         check_index(run, index[entry["id"]])
+        if run.drop_known_anomalies != entry.get("drop_known_anomalies", True):
+            raise ValueError(
+                f"{run.name}: drop_known_anomalies is {run.drop_known_anomalies}, "
+                "not what the table says"
+            )
     return runs
 
 
