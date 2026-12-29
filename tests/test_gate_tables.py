@@ -10,6 +10,7 @@ import pytest
 from cascadelad.evaluation.gate_tables import (
     build,
     build_damage,
+    build_models,
     damage_shares,
     load_runs,
     read_run,
@@ -69,6 +70,30 @@ def _cfg(tmp_path, **second):
         "damage": {"title": "D", "notes": ["Damage note."], "table_file": str(tmp_path / "d.md"),
                    "rules": {"none": "LLM alone"}, "top": 5, "detail": [["none"]],
                    "line_width": 40},
+    }  # fmt: skip
+
+
+def _model_cfg(tmp_path, edit=None, **second):
+    second = {"main": "b", **second}
+    runs = [_write_run(tmp_path / "runs", "q", severity=True),
+            _write_run(tmp_path / "runs", "l", severity=True, **second)]  # fmt: skip
+    for run, f1 in zip(runs, (0.75, 0.25), strict=True):
+        path = run / "metrics.json"
+        metrics = json.loads(path.read_text())
+        metrics["spans"] = [[0, 100]]
+        metrics["rows"]["none"] = {**metrics["rows"]["none"], "f1": f1}
+        metrics["templates"]["llm_severity"] = {"tp": 3, "fp": 2, "fn": 2, "tn": 12}
+        if edit and run.name == "l":
+            edit(metrics)
+        path.write_text(json.dumps(metrics))
+    index = tmp_path / "runs.jsonl"
+    index.write_text("".join(json.dumps(_record(i, r)) + "\n" for i, r in enumerate(runs)))
+    return {
+        "title": "T", "notes": ["Note."], "runs_dir": str(tmp_path / "runs"),
+        "index_file": str(index), "table_file": str(tmp_path / "out" / "m.md"),
+        "periods": [{"title": "P", "evidence": "design", "main": {"id": "E-0", "run": "q"},
+                     "second": {"id": "E-1", "run": "l"}}],
+        "rules": {"none": "LLM alone", "llm_severity": "Severity"},
     }  # fmt: skip
 
 
@@ -245,3 +270,59 @@ def test_script_writes_the_table(tmp_path):
         "utf-8"
     )
     assert "| Second model | 0.432" in Path(cfg["table_file"]).read_text(encoding="utf-8")
+
+
+def test_model_table_holds_the_stored_numbers(tmp_path):
+    text = build_models(_model_cfg(tmp_path)).read_text(encoding="utf-8")
+    assert "| P | LLM alone | qwen | 0.750 [0.125, 0.875] | 7 / 3 | 4 of 5 / 5 of 14 |" in text
+    assert "| P | LLM alone | b | 0.250 [0.125, 0.875] | 7 / 3 | 4 of 5 / 5 of 14 |" in text
+    assert "| P | Severity | b | 0.432 [0.125, 0.875] | 7 / 3 | 3 of 5 / 2 of 14 |" in text
+    assert "| P | design | E-1 | l | aaaaaaa | 13 of 100 | 5 |" in text
+
+
+def test_model_runs_with_another_prompt_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="another prompt"):
+        build_models(_model_cfg(tmp_path, prompt="template_v2"))
+
+
+@pytest.mark.parametrize("main", ["other", "qwen"])
+def test_model_that_is_not_the_second_model_is_refused(tmp_path, main):
+    with pytest.raises(ValueError, match="not the second model"):
+        build_models(_model_cfg(tmp_path, main=main))
+
+
+def _other_windows(metrics):
+    for row in metrics["rows"].values():
+        row["n"] = 99
+
+
+def _other_span(metrics):
+    metrics["spans"] = [[100, 200]]
+
+
+def _other_templates(metrics):
+    metrics["templates"]["none"]["tn"] = 8
+
+
+@pytest.mark.parametrize("edit", [_other_windows, _other_span, _other_templates])
+def test_model_runs_over_other_windows_are_refused(tmp_path, edit):
+    with pytest.raises(ValueError, match="q and l: (windows|spans|templates) "):
+        build_models(_model_cfg(tmp_path, edit))
+
+
+def test_model_rule_that_was_not_stored_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="l did not store the rule llm_severity"):
+        build_models(_model_cfg(tmp_path, _cut))
+
+
+def test_model_script_writes_the_table(tmp_path):
+    cfg = _model_cfg(tmp_path)
+    keys = ("runs_dir", "index_file", "table_file")
+    period = "{title:P,evidence:design,main:{id:E-0,run:q},second:{id:E-1,run:l}}"
+    result = subprocess.run(
+        [sys.executable, "scripts/gate_model_table.py", f"periods=[{period}]",
+         *(f"{k}={Path(cfg[k]).as_posix()}" for k in keys)],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr
+    assert "| b | 0.250" in Path(cfg["table_file"]).read_text(encoding="utf-8")

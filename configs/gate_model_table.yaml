@@ -1,0 +1,33 @@
+# Ablation of the model that gate 2 asks (spec v0.4, 4.5), from stored runs.
+# Run: python scripts/gate_model_table.py
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+title: "Gate 2 of v0.4: how much the result depends on the model"
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored runs must equal their entry here
+table_file: results/tables/v04_models.md
+notes:
+  - "Design evidence only: both periods served the design of v0.4 (spec 3.6). No run scored Llama alone on BGL test or on Thunderbird, so the table has no test column. A larger model was not run."
+  - "Gate 2 trains nothing and has no threshold to choose, so there are no seeds; the uncertainty is the bootstrap by calendar day. The runs stored no paired difference between the two models. On rolling folds a template counts once per fold."
+
+periods:  # main: the main model is asked; second: the second model is asked instead
+  - title: "BGL, 7 folds"
+    evidence: design
+    main: {id: E-f6a3, run: 2026-12-28_bgl_template_gate_folds_v2}
+    second: {id: E-b31d, run: 2026-12-28_bgl_template_gate_folds_llama_v2}
+  - title: "BGL validation"
+    evidence: design
+    main: {id: E-3463, run: 2026-12-28_bgl_template_gate_val_v2}
+    second: {id: E-6055, run: 2026-12-29_bgl_template_gate_val_llama_v3}
+
+rules:  # rule -> label, in the order of the rows
+  none: LLM alone
+  llm_severity: LLM confirmed by severity
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .
