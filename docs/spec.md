@@ -314,7 +314,7 @@ Every system is evaluated on the same chronological test split (Section 3.3), wi
 | BGL | 100-line windows | Chronological, test = last 20% (≈ 9,427 windows, ≈ 817 anomalous) | Main benchmark; per-line labels for HitRate |
 | HDFS | Session (`block_id`) | Chronological by session start; random split as a second run | Comparison with the literature; known to be near saturation |
 | Thunderbird, first 10M lines | 100-line windows | Rolling folds over the whole slice (below); chronological 70/10/20 as a second table | Gate 2 where the log records no severity; nothing is chosen on it |
-| Thunderbird, lines 160M–170M | 100-line windows | Same rolling folds | The slice of the reference papers, added after the result on the first slice (D-48c6) |
+| Thunderbird, lines 160M–170M | 100-line windows | Same rolling folds; chronological 70/10/20 as a second table | The slice of the reference papers, added after the result on the first slice (D-48c6) |
 
 Dataset statistics and known issues are in Section 5.
 
@@ -402,7 +402,7 @@ Point-adjusted F1 is not used: it lets random scores outperform real detectors [
 
 The keyword list was written from general knowledge and is fixed as above; it is not tuned. Exploratory F1 on BGL, on template text: 0.607 on test and 0.812 on the validation period, against 0.280 and 0.820 for routing-only. The rule is not stable: it beats routing-only clearly in one period and is slightly behind it in the other, and adding words such as "warn" and "critical" lowers its test F1 to about 0.30. A variant that skips lines with "corrected" or "correctable" reaches 0.800 on test, but it was found after reading the smoke-test errors; if it is reported, it is marked post hoc.
 
-**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-f6a3 (folds), E-3463 (validation), E-b31d and E-51bc (Llama rows). They replace the exploratory table. No test label was read.
+**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-f6a3 (folds), E-3463 (validation), E-b31d and E-51bc (Llama rows; E-6055 repeats E-51bc on a clean git tree with equal results). They replace the exploratory table. No test label was read.
 
 | System | 7 folds inside the BGL training period, pooled | False alarms / misses, folds | BGL validation period | False alarms / misses, validation |
 |---|---|---|---|---|
@@ -475,6 +475,30 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - **A second model is not better than the first model's own confidence, on either slice.** Per template the two rules are nearly equal here (13 / 159 against 14 / 151), and on the first slice own confidence is better (23 / 58 against 16 / 51). Own confidence needs one LLM instead of two. The claim for logs without a severity must therefore be limited to "better than asking the same model again on one of two slices".
 - **Precision is low because a few flagged templates return in many windows.** One InfiniBand message (E2755) causes 1,836 of the 2,958 false-alarm windows of two models, and "rpc.statd startup failed" 528. Several of these lines read as real faults ("Failed to bring port to ACTIVE", "mount to NFS server 'panfs1' failed: server is down") that the administrators did not label as alerts. This is an observation after the labels were read, not a correction of the numbers.
 - **The intervals are wide:** 8 days and 20 faulty templates (risk R18).
+
+**Table H, second part: the 70/10/20 split of Thunderbird** (runs E-310a and E-4005, 2026-12-29). Same frozen prompt, models, rules and metrics (D-222a). Known templates come from the normal windows of the first 70%, the last 20% (20,000 windows) is scored. The scored windows are part of the folds above, so their labels had been read before: this is a second view of the same evidence, not new evidence, and the outcome of H4-T does not change. DeepLog and PCA are left out (Section 8.4, item 0).
+
+| System | First 10M lines: P / R | F1 [95%, by day] | False alarms / misses | Templates: caught of 7 / false alarms of 894 | Lines 160M–170M: P / R | F1 [95%, by day] | False alarms / misses | Templates: caught of 5 / false alarms of 1,587 |
+|---|---|---|---|---|---|---|---|---|
+| Routing-only | 0.124 / 0.561 | 0.203 [0.044, 0.341] | 5169 / 572 | 7 / 894 | 0.002 / 1.000 | 0.004 [0.000, 0.008] | 15179 / 0 | 5 / 1587 |
+| Keyword | 0.194 / 0.154 | 0.172 [0.023, 0.278] | 829 / 1102 | – | 0.086 / 0.966 | 0.159 [0.000, 0.247] | 296 / 1 | – |
+| Qwen alone | 0.221 / 0.220 | 0.220 [0.033, 0.332] | 1007 / 1016 | 7 / 63 | 0.030 / 0.966 | 0.058 [0.000, 0.164] | 909 / 1 | 4 / 70 |
+| Qwen, own confidence of at least 0.7 | 0.212 / 0.168 | 0.187 [0.026, 0.299] | 816 / 1083 | 7 / 35 | 0.064 / 0.966 | 0.120 [0.000, 0.210] | 408 / 1 | 4 / 39 |
+| Qwen, same model again | 0.221 / 0.220 | 0.220 [0.033, 0.332] | 1007 / 1016 | – | 0.032 / 0.966 | 0.062 [0.000, 0.232] | 841 / 1 | – |
+| Two models (v0.4 without a severity field) | 0.112 / 0.015 | 0.026 [0.014, 0.057] | 150 / 1283 | 5 / 33 | 0.065 / 0.966 | 0.122 [0.000, 0.207] | 402 / 1 | 4 / 41 |
+
+1,302 of the 20,000 windows are anomalous on the first 10M lines (10 days), 29 on lines 160M–170M (3 days).
+
+| Difference in F1 [95%, by day] | First 10M lines | Lines 160M–170M |
+|---|---|---|
+| Two models − keyword | −0.146 [−0.256, −0.003] | −0.037 [−0.042, 0.000] |
+| Two models − Qwen alone | −0.195 [−0.308, −0.011] | +0.064 [0.000, +0.068] |
+| Two models − same model again | −0.195 [−0.308, −0.011] | +0.060 [−0.025, +0.060] |
+| Two models − own confidence | −0.162 [−0.275, −0.005] | +0.002 [−0.006, +0.002] |
+
+- **The split agrees with the folds on the first slice:** two models is the worst row, and its four differences above are all below 0 with their intervals. Qwen alone catches all 7 new faulty templates and still misses 1,016 windows, so the anomalous lines of all those windows belong to templates that already count as known, the same weakness as on the folds.
+- **On lines 160M–170M the split cannot rank the systems:** 29 anomalous windows on 3 days. No interval excludes 0, and an advantage over the same model again, which the folds showed, is not shown here. The keyword rule has the highest F1 of all rows.
+- **Run conditions:** lines 160M–170M were first scored by E-f04b, whose tree was recorded as not clean, because E-310a had just added its index line to `experiments/runs.jsonl`. E-4005 repeats it from a clean tree at the user's request, with every LLM answer from the cache: the answers and predictions are byte-identical and all metrics are equal. A first start of the 10M run was stopped before anything was scored.
 
 **BGL test, fixed before the labels are opened (D-ad4d).** All systems of table G are scored in one run (`scripts/compare_gates.py`) from predictions stored without test labels; those of v0.4 are committed in `results/bgl_test_v04/`.
 
