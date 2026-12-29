@@ -9,8 +9,9 @@ Two periods, two rules for the labels:
 
 - validation: the labels of D_val+ (invariant 5(c), D-dd63), one replay with every detector seed;
 - test: the labels of the test split, opened once (invariant 5(b), D-c84d), one replay for each
-  replicate, detector seed s with LLM run s + 1 (D-205e). It also scores the baselines of the
-  minimum bar and judges the hypotheses (`evaluation.replicates`).
+  replicate, detector seed s with LLM run s + 1 (D-205e), or every seed with LLM run 1 when
+  `cascade_eval.one_llm_run` is set (D-2dfb). It also scores the baselines of the minimum bar and
+  judges the hypotheses (`evaluation.replicates`).
 """
 
 from __future__ import annotations
@@ -307,14 +308,20 @@ def _shared_windows(replay: Replay) -> pd.DataFrame:
     return windows[[c for c in windows.columns if not c.startswith(f"{ROUTING_ONLY}_seed")]]
 
 
-def _check_replicates(replays: Sequence[Replay], seeds: Sequence[int]) -> None:
-    """The replays are the replicates of one experiment (D-205e). Reads no label."""
+def _check_replicates(
+    replays: Sequence[Replay], seeds: Sequence[int], one_llm_run: bool = False
+) -> None:
+    """The replays are the replicates of one experiment (D-205e). Reads no label.
+
+    With `one_llm_run` every seed replays the verdicts of LLM run 1 (D-2dfb).
+    """
     first = replays[0]
     own = [n for n in first.metrics["policies"] if n != LLM_ONLY]
     for seed, r in zip(seeds, replays, strict=True):
         index = r.metrics.get("llm_run_index", 1)
-        if index != seed + 1:
-            raise ValueError(f"the replay of seed {seed} used LLM run {index}, not {seed + 1}")
+        wanted = 1 if one_llm_run else seed + 1
+        if index != wanted:
+            raise ValueError(f"the replay of seed {seed} used LLM run {index}, not {wanted}")
         policies = list(r.metrics["policies"])
         if (LLM_ONLY in policies) != (index == 1):
             raise ValueError(f"{LLM_ONLY} belongs to the replay of LLM run 1 only, got {policies}")
@@ -325,6 +332,16 @@ def _check_replicates(replays: Sequence[Replay], seeds: Sequence[int]) -> None:
         same = _shared_windows(r).equals(_shared_windows(first))
         if not same or not r.template_lines.equals(first.template_lines):
             raise ValueError(f"the replay of seed {seed} has other windows or new templates")
+        if one_llm_run:
+            if r.judgements != first.judgements:
+                raise ValueError(f"the replay of seed {seed} has other verdicts of LLM run 1")
+            if not _llm_only_pred(r).equals(_llm_only_pred(first)):
+                raise ValueError(f"the replay of seed {seed} has another {LLM_ONLY}")
+
+
+def _llm_only_pred(replay: Replay) -> pd.Series:
+    rows = replay.decisions[replay.decisions["policy"] == LLM_ONLY]
+    return rows.set_index("group_id")["pred"].sort_index()
 
 
 def _check_costs(parts: Sequence[tuple[Replay, Checked]]) -> None:
@@ -704,6 +721,21 @@ def _merged_cost(replays: Sequence[Replay], seeds: Sequence[int]) -> dict:
     return out
 
 
+def _policy_costs(parts: Sequence[tuple[Replay, Checked]]) -> dict:
+    """{policy: {"seed<k>": calls and input tokens}}; tokens are None when a call lacks them."""
+    out: dict = {}
+    for _, data in parts:
+        for (name, seed), positions in data.answered.items():
+            tokens = [data.judgements[data.ids[i]].get("prompt_tokens") for i in positions]
+            unmet = data.n_unanswered[(name, seed)]
+            known = not unmet and None not in tokens
+            out.setdefault(name, {})[f"seed{seed}"] = {
+                "calls": len(positions) + unmet,
+                "prompt_tokens": sum(tokens) if known else None,
+            }
+    return out
+
+
 def _judge(
     cfg: Mapping, seeds, main: str, systems: Mapping, paired_f1, paired_j, cost: Mapping
 ) -> tuple[dict, dict]:
@@ -1052,6 +1084,7 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
     _check_config(cfg)
     ce, period = cfg["cascade_eval"], cfg["gate_baselines"]["period"]
     seeds, on_test = list(cfg["gate_baselines"]["seeds"]), period == TEST
+    one_llm_run = on_test and bool(ce.get("one_llm_run", False))
     runs_dir = Path(cfg["paths"]["runs_dir"])
     names = list(ce["replay_runs"]) if on_test else [ce["replay_run"]]
     seeds_of = [[seed] for seed in seeds] if on_test else [seeds]
@@ -1060,7 +1093,7 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
     first = parts[0][1]
     baselines: dict[str, dict[int, np.ndarray]] = {}
     if on_test:
-        _check_replicates(replays, seeds)
+        _check_replicates(replays, seeds, one_llm_run)
         _check_costs(parts)
         baselines = _read_baselines(cfg, first.ids, seeds)
     # the windows and their N(S) are the same in every replay; only the routing has a seed
@@ -1106,8 +1139,9 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
         registries = {f"{n} seed {k}": by_seed[k][n] for n in policies for k in seeds}
         states = _mean([by_seed[k][main]["states"] for k in seeds])
         main_registry = {"mean_states": states, **registry[main]}
-        cost = _merged_cost(replays, seeds)
+        cost = {**_merged_cost(replays, seeds), "policies": _policy_costs(parts)}
         inputs = {key: ce[key] for key in ("replay_runs", "baseline_run", "source_run")}
+        inputs["one_llm_run"] = one_llm_run
     details = {
         "period": period,
         "main": main,
@@ -1137,11 +1171,9 @@ def run(cfg: Mapping, run_dir: Path, logger: logging.Logger) -> None:
     }
     if on_test:
         hypotheses, bar = _judge(cfg, seeds, main, systems, paired_f1, paired_j, cost)
-        judged = {
-            "hypotheses": hypotheses,
-            "minimum_bar": bar,
-            "agreement": _agreement_of(parts),
-        }
+        judged = {"hypotheses": hypotheses, "minimum_bar": bar}
+        if not one_llm_run:  # one run agrees with itself
+            judged["agreement"] = _agreement_of(parts)
         details.update(judged)
         summary = {k: block["systems"][main]["detection"][k] for k in SUMMARY_KEYS}
         block = {**summary, **block, **judged}

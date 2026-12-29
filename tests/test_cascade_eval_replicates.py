@@ -452,3 +452,86 @@ def test_s9_8_evaluate_test_experiment_composes(tmp_path):
         return processed_key(composed)
 
     assert key("evaluate_replay_bgl_test") == key("deeplog_bgl") != key("evaluate_replay_bgl_val")
+
+
+# ---- one LLM run for every seed (D-2dfb) -----------------------------------------------------
+
+
+def share_run_one(setup, root):
+    """Every replay replays LLM run 1, as E-eb2f, E-8241 and E-177c do."""
+    build_replicates(root)
+    setup.cfg["cascade_eval"]["one_llm_run"] = True
+    first = setup.runs / NAMES[0]
+    llm_only = pd.read_parquet(first / "decisions.parquet").query("policy == 'llm_only'")
+    calls = pd.read_parquet(first / "calls.parquet").query("policy == 'llm_only'")
+    for seed in SEEDS[1:]:
+        replay = setup.runs / NAMES[seed]
+        shutil.copy(first / "judgements.jsonl", replay / "judgements.jsonl")
+        for name, rows in (("decisions", llm_only), ("calls", calls)):
+            own = pd.read_parquet(replay / f"{name}.parquet")
+            rows = pd.concat([own, rows.assign(seed=seed)], ignore_index=True)
+            rows.to_parquet(replay / f"{name}.parquet", index=False)
+
+        def metrics_of(m, seed=seed):
+            m["policies"]["llm_only"] = {f"seed{seed}": m["policies"]["k3_a3"][f"seed{seed}"]}
+            m["cost"]["llm_only"] = read_json(first / "metrics.json")["cost"]["llm_only"]
+            return {k: v for k, v in m.items() if k not in ("llm_run_index", "repeat_run")}
+
+        edit_json(replay / "metrics.json", metrics_of)
+
+
+def test_one_llm_run_accepts_three_replays_of_run_one(setup, tmp_path):
+    expected, _ = setup()
+    share_run_one(setup, tmp_path)
+    metrics, details = setup(prepare=False)
+    test = metrics["test"]
+    assert "agreement" not in test and "agreement" not in details
+    assert metrics["inputs"]["one_llm_run"] is True
+    # the fixture's replicates have equal decisions, so only the agreement may differ
+    for key in ("systems", "paired_f1", "paired_j", "hypotheses", "minimum_bar"):
+        assert test[key] == expected["test"][key]
+
+
+def test_one_llm_run_refuses_other_replays_before_labels(setup, tmp_path, label_reads):
+    share_run_one(setup, tmp_path)
+    replay = setup.runs / NAMES[1]
+
+    def refused(message):
+        label_reads.clear()
+        with pytest.raises(ValueError, match=message):
+            setup(prepare=False)
+        assert label_reads() == []
+
+    original = (replay / "metrics.json").read_text()
+    edit_json(replay / "metrics.json", lambda m: {**m, "llm_run_index": 2})
+    refused("used LLM run 2, not 1")
+    (replay / "metrics.json").write_text(original)
+
+    original = (replay / "judgements.jsonl").read_text()
+    rows = [json.loads(line) for line in original.splitlines()]
+    rows[-1]["verdict"] = "uncertain"
+    (replay / "judgements.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    refused("other verdicts")
+    (replay / "judgements.jsonl").write_text(original)
+
+    frame = pd.read_parquet(replay / "decisions.parquet")
+    last = frame.index[frame["policy"] == "llm_only"][-1]
+    frame.loc[last, "pred"] = 1 - frame.loc[last, "pred"]
+    frame.to_parquet(replay / "decisions.parquet", index=False)
+    refused("another llm_only")
+
+
+def test_cost_of_every_policy_and_seed(setup, tmp_path):
+    metrics, _ = setup(changes={1: {"w10": {**MAIN["w8"]}}})  # one call less in seed 1
+    costs = metrics["cost"]["policies"]
+    assert costs["k3_a3"] == {
+        "seed0": {"calls": 7, "prompt_tokens": 70},
+        "seed1": {"calls": 6, "prompt_tokens": 60},
+        "seed2": {"calls": 7, "prompt_tokens": 70},
+    }
+    assert set(costs) == {"k3_a3", "k3_a1", "no_registry", "llm_only"}
+    path = setup.runs / NAMES[2] / "judgements.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    path.write_text("".join(json.dumps({**r, "prompt_tokens": None}) + "\n" for r in rows))
+    metrics, _ = setup(prepare=False)
+    assert metrics["cost"]["policies"]["k3_a3"]["seed2"] == {"calls": 7, "prompt_tokens": None}
