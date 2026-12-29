@@ -402,7 +402,7 @@ Point-adjusted F1 is not used: it lets random scores outperform real detectors [
 
 The keyword list was written from general knowledge and is fixed as above; it is not tuned. Exploratory F1 on BGL, on template text: 0.607 on test and 0.812 on the validation period, against 0.280 and 0.820 for routing-only. The rule is not stable: it beats routing-only clearly in one period and is slightly behind it in the other, and adding words such as "warn" and "critical" lowers its test F1 to about 0.30. A variant that skips lines with "corrected" or "correctable" reaches 0.800 on test, but it was found after reading the smoke-test errors; if it is reported, it is marked post hoc.
 
-**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-f6a3 (folds), E-3463 (validation), E-b31d and E-51bc (Llama rows). They replace the exploratory table. No test label was read.
+**Results behind v0.4 (design evidence, not test evidence).** F1 of gate 2 alone, logged runs of 2026-12-28: E-f6a3 (folds), E-3463 (validation), E-b31d and E-51bc (Llama rows; E-6055 repeats E-51bc on a clean git tree with equal results). They replace the exploratory table. No test label was read.
 
 | System | 7 folds inside the BGL training period, pooled | False alarms / misses, folds | BGL validation period | False alarms / misses, validation |
 |---|---|---|---|---|
