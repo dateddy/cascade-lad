@@ -19,6 +19,7 @@ gate_baselines:
 
 cascade_eval:
   replay_runs: ???  # runs of replay_bgl_test, under paths.runs_dir
+  one_llm_run: false  # true: every replay uses LLM run 1 and the runs' agreement is left out (D-2dfb)
   baseline_run: 2026-12-25_bgl_gate_baselines_test_seed012  # detector-only
   source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}  # unseen-sequence
   top_groups: 5    # leave-one-group-out over the largest groups of equal N(S) (D-76fa)

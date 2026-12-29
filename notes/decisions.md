@@ -680,3 +680,6 @@ Why: User 2026-12-29 (decision cards and approved plan). v0.4 runs no gate 1 on 
 ## D-5e81 · 2026-12-29 · evaluation · claude/project-thread-x3qxof
 The BGL test labels are read a fourth time, once, by two scoring commands run back to back: gate 2 under A2' and the v0.3 policy table (RQ4). Both only after the A2' predictions are stored.
 Why: User 2026-12-29 (decision card). A2' on test is an ablation, not fresh evidence (D-ad4d).
+## D-2590 · 2026-12-29 · paper · claude/project-thread-bqlbp3
+The paper's claims follow the v0.4 results: on BGL most of the advantage comes from the severity (F1 0.949 alone, 0.972 with the LLM, 0.585 LLM alone); a second LLM is not a reliable substitute where the log has no severity. H1-T, H1-S, H2-T and H4-T keep their wording; their outcomes are added next to them, H2-T and the Thunderbird part of H4-T as failed.
+Why: User 2026-12-29 (approved plan). The old text promised a second model where there is no severity and far fewer LLM calls; the results support neither. Method, data and metrics stay frozen.
