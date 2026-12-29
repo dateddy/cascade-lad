@@ -1109,19 +1109,19 @@ The v0.2 criteria K2–K5 are replaced by the ones below (D-6367).
 
 ## 11. Demo
 
-The demo replays BGL test windows through the cascade and shows, for each flagged window, what the detector saw, what the LLM decided and which lines it cited, next to the ground truth. It runs offline on a laptop from frozen results, so it does not depend on a GPU or network at the defense.
+The demo replays the BGL test windows through gate 2 of v0.4 and shows, for each window, which templates are new, what the LLM answered and which lines raised the alert, next to the ground truth. It runs offline on a laptop from frozen results, so it does not depend on a GPU or network at the defense.
 
 ### 11.1 Purpose
 
 - Show the committee how the cascade works on real logs, one window at a time.
-- Make the trade-off between registry policies (RQ2) concrete.
-- Show explanations next to the true anomalous lines, including cases where the LLM is wrong.
+- Make the trade-off between the rules of table G concrete.
+- Show the lines behind an alert next to the true anomalous lines, including cases where the LLM is wrong.
 
 ### 11.2 Views
 
-1. **Stream view.** BGL test windows play in time order. Each window shows its route and its path through the cascade: gate 1 not flagged; gate 1 flagged and filtered, taken from the cache or verified by the LLM; gate 2 verified by the LLM; or flagged by the registry with no call. Running counters show windows processed, LLM calls made, templates per registry state, and alerts raised by detector-only versus the cascade.
-2. **Window view.** For one window: the numbered content lines; the new templates in it and their registry state; the lines DeepLog found least likely (gate 1); the LLM's verdict, reason and evidence lines; and the ground-truth anomalous lines highlighted for comparison.
-3. **Trade-off view.** A selector for the registry policy (K, A, or no registry) that shows precision, recall, F1, J, LLM calls and tokens per 1,000 windows, next to routing-only, the keyword rule and LLM-only, read from the frozen results of the policy grid.
+1. **Stream view.** BGL test windows play in time order. Each window shows its route: no new template; new templates seen for the first time, so the LLM is called; or templates already judged, so the stored answers are used. Running counters show windows processed, LLM calls, templates flagged, and the alerts of v0.4, severity, keyword and routing-only.
+2. **Window view.** For one window: the numbered content lines; the new templates in it, each with the line shown to the LLM, the probabilities of A, B and C, its severity and whether v0.4 flags it; the lines of flagged templates and the ground-truth anomalous lines, marked separately. v0.4 stores no written reason, and gate 1 is not run behind it on BGL (Section 4.3), so neither is shown.
+3. **Trade-off view.** A selector that compares v0.4 with any other row of table G: precision, recall, F1 with its interval, false alarms, misses, and LLM calls where a run stored them.
 
 ### 11.3 Cases shown
 
@@ -1129,39 +1129,37 @@ Four kinds of window are prepared, each picked by a fixed rule (a seeded random 
 
 | Case | What it shows |
 |---|---|
-| True anomaly kept | The LLM confirms a real anomaly and cites the right lines |
-| False positive removed | The LLM clears a window DeepLog flagged or a window with a new template, for example one with error words |
-| True anomaly lost | The LLM wrongly clears a real anomaly, shown openly with its reason |
-| False positive kept | The LLM agrees with a wrong detector alert |
+| True anomaly kept | v0.4 flags a real anomaly; the flagged lines can be compared with the true ones |
+| False positive removed | v0.4 clears a normal window that holds a new template |
+| True anomaly lost | v0.4 raises no alert on a real anomaly, shown openly |
+| False positive kept | The LLM and the severity are wrong together |
 
 ### 11.4 Data and modes
 
-- **Replay mode (default):** reads the frozen run artifacts (`scores.parquet`, LLM outputs, metrics) produced by the final experiments. No model runs during the demo.
-- **Live mode (optional):** runs the verifier on 3–5 chosen windows, if the provider API or a GPU is reachable at the defense, to show that the replay is not scripted.
+- **Replay only:** the page reads the stored run E-cfff and table G (E-3e7d). No model runs. Labels come from the stored `evidence.parquet`; the raw log gives only the text and time of the lines.
 
 ### 11.5 Implementation
 
-- A small web app built with a Python UI framework, such as Streamlit, reading files from a results directory.
-- One command starts it, for example `uv run demo --run <run_id>`.
+- One static HTML file with its data inside, opened in a browser without a server (D-a7ac).
+- `python scripts/build_demo.py` builds it (`configs/demo.yaml`) and stops if the stored files disagree with each other or with the run index.
 - No new results are computed for the demo; every number shown is traceable to a logged run.
 
 ### 11.6 Done when
 
-- The demo starts with one command on a laptop with no GPU and no network.
+- The page opens on a laptop with no GPU and no network.
 - All three views work on the frozen BGL results.
 - Each of the four cases in 11.3 has at least one example, picked by the fixed rule.
-- A 5-minute walkthrough script exists and has been rehearsed once.
+- A 5-minute walkthrough script exists (`docs/demo_walkthrough.md`) and has been rehearsed once.
 
 ## 12. Open questions
 
-Five questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591), and the format-error half of Q10 (more than 3 of 150 smoke-test windows, D-5c2b). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird). Dropped on 2026-12-23: Q2 (milestone owners, D-1de1). Answered on 2026-12-24: Q4 (ρ = 1%, the 99th percentile, in every main table; the grid is a diagnostic, D-b3bb), Q8 (every gate-1 flagged HDFS session that the filter leaves, D-102f) and Q15 (only templates with a cited line, D-b2fe). Answered on 2026-12-25: Q3 (the 70 / 10 / 20 split is final, D-b90a) and the rest of Q10 (no agreement threshold, D-0d1d).
+Four questions remain open. Each has a date or milestone by which it must be answered. Once answered, a question is removed from this list and recorded in `notes/decisions.md` with its date, the decision, the alternatives considered and the reason. Answered in v0.3: Q1 (hosted inference, D-0d09), Q6 (Qwen3.5-9B, fallback Llama 3.1 8B, D-0d09), Q7 (uncertain from the start, D-6591), and the format-error half of Q10 (more than 3 of 150 smoke-test windows, D-5c2b). Dropped with the scope cut (D-086d): Q9 (retrieval encoder) and Q11 (Thunderbird). Dropped on 2026-12-23: Q2 (milestone owners, D-1de1). Answered on 2026-12-24: Q4 (ρ = 1%, the 99th percentile, in every main table; the grid is a diagnostic, D-b3bb), Q8 (every gate-1 flagged HDFS session that the filter leaves, D-102f) and Q15 (only templates with a cited line, D-b2fe). Answered on 2026-12-25: Q3 (the 70 / 10 / 20 split is final, D-b90a) and the rest of Q10 (no agreement threshold, D-0d1d). Answered on 2026-12-29: Q14 (a static HTML page, D-a7ac).
 
 | # | Question | Why it matters | Decide by |
 |---|---|---|---|
 | Q5 | What values do Δc, Δr, k and Δ₄ take? | They turn H1, H2 and H4 into testable claims | After the pilot, from the validation period, before LLM-only runs on the test split (M4, D-dd63) |
 | Q12 | Is LogPrompt run under our protocol, or only reported with its protocol noted? | Adds the strongest published zero-shot LLM baseline | 2027-01-11 (M4) |
 | Q13 | Does a wider search find confirmation rules for stored LLM answers, in logs or in other tasks? (LogPipe and DA-MLAD: answered on 2026-12-28, Section 7.4.) | Decides whether the gap in Section 7.4 stands | Before the thesis draft, 2027-01-25 |
-| Q14 | Which framework runs the demo (Streamlit or another)? | Affects the demo build in M6 | 2027-01-18 |
 | ~~Q16~~ | Does the v0.3 comparison row on BGL test use LLM run 1 only, or are runs 2 and 3 (D-205e) completed first? | **Answered 2026-12-28: run 1 only (D-2dfb).** Run 2 stopped at the provider's budget limit; the row is reported without a spread between LLM runs | Closed |
 
 ## References

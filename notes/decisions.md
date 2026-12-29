@@ -668,3 +668,7 @@ Why: User 2026-12-29 (decision card), closes Q14. The demo only replays stored r
 ## D-9767 · 2026-12-29 · evaluation · claude/project-thread-9iu3yk
 BGL test labels are read a third time (E-cfff), only for the error analysis and the demo. evidence.parquet of that run holds every labelled line, so neither needs another read. Causes of LLM errors were fixed on the folds and validation before it.
 Why: User 2026-12-29 (decision card and approved plan). The method is frozen and the predictions were stored, so the read cannot change a result.
+
+## D-a7ac · 2026-12-29 · demo · claude/project-thread-fc33cv
+The demo is one static HTML file, built by scripts/build_demo.py from stored runs (E-cfff, E-3e7d) and opened offline: no Streamlit, no live mode, file not committed. It shows what v0.4 stored (A/B/C probabilities, severity, lines of flagged templates) and drops DeepLog line scores, written reasons, the K/A selector and token counts. Closes Q14.
+Why: User 2026-12-29 (cards and approved plan). v0.4 runs no gate 1 on BGL and its LLM answers with one letter; Streamlit adds a dependency and a server.
