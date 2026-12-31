@@ -111,11 +111,13 @@ def make_fold(
     span: Span,
     n_lines: int,
     known_until: int | None = None,
+    drop_known_anomalies: bool = True,
 ) -> Fold:
     """Known templates from the normal windows before the span (or before `known_until`, if that
-    is earlier), then N(S) inside the span."""
+    is earlier), then N(S) inside the span. Without the drop, every window before it counts."""
     until = span[0] if known_until is None else known_until
-    known = [period.lines(w) for w in known_windows(period.window_labels, until)]
+    history = known_windows(period.window_labels, until, drop_known_anomalies)
+    known = [period.lines(w) for w in history]
     ids, texts = parsed["template_id"].to_numpy(), parsed["template"].to_numpy()
     vocab = Vocab.build((ids[r.start : r.stop] for r in known), vocab_cfg)
     train = train_templates(vocab, known, parsed)
@@ -230,7 +232,10 @@ def run(
     severe = None if severe is None else severe[:n_kept]
 
     n_lines = tg["same_model_lines"] if SAME_MODEL in rules else 1
-    made = [make_fold(period, parsed, cfg["vocab"], span, n_lines, known_until) for span in spans]
+    drop = tg["drop_known_anomalies"]
+    made = [
+        make_fold(period, parsed, cfg["vocab"], span, n_lines, known_until, drop) for span in spans
+    ]
     log_section(
         logger,
         "data",
@@ -241,6 +246,7 @@ def run(
             "windows with a label read": len(period.window_labels),
             "scored windows": sum(e - b for b, e in spans),
             "spans": spans,
+            "known templates from": "normal windows (A2)" if drop else "every window (A2')",
             "windows with a new template": sum(
                 any(k is not None for k in w) for f in made for w in f.keys
             ),

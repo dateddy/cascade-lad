@@ -22,6 +22,11 @@ def folds(n_windows: int, n_parts: int, n_history: int) -> list[Span]:
     return list(zip(starts, [*starts[1:], n_windows], strict=True))
 
 
-def known_windows(window_labels: np.ndarray, start: int) -> np.ndarray:
-    """Numbers of the normal windows before `start`: the only labels a fold may use."""
+def known_windows(window_labels: np.ndarray, start: int, drop_anomalies: bool = True) -> np.ndarray:
+    """Numbers of the normal windows before `start`: the only labels a fold may use.
+
+    `drop_anomalies=False` (assumption A2') gives every window before `start` and reads no label.
+    """
+    if not drop_anomalies:
+        return np.arange(start)
     return np.flatnonzero(np.asarray(window_labels[:start]) == 0)

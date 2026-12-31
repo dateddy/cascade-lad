@@ -278,6 +278,39 @@ def test_known_until_ignores_templates_between_it_and_the_span(tmp_path):
     assert [fan in [period.content[p[0]] for p in f.asked.values()] for f in asked] == [False, True]
 
 
+def test_a2prime_knows_a_template_seen_in_an_anomalous_window(tmp_path):
+    cfg = make_cfg(tmp_path)
+    period = load_period(cfg["dataset"], 10)
+    parsed, _ = template_gate_run.parse_lines(period.content, cfg["parser"], None)
+    fold = make_fold(period, parsed, cfg["vocab"], (4, 6), 1, None, False)
+    # window 1 holds the crash; under A2 it is asked about again
+    asked = [period.content[p[0]] for p in fold.asked.values()]
+    assert asked == ["cache parity problem corrected fine"]
+
+
+def test_a2prime_predictions_do_not_depend_on_any_label(tmp_path):
+    cfg = make_cfg(tmp_path, drop_known_anomalies=False)
+    run(cfg, run_dir(tmp_path), LOG, models())
+    path = tmp_path / "BGL.log"
+    lines = path.read_text().splitlines()
+    flipped = ["KERN" + x[1:] if x.startswith("- ") else "-" + x[4:] for x in lines]
+    path.write_text("\n".join(flipped) + "\n")
+    run(cfg, run_dir(tmp_path, "flipped"), LOG, models())
+    for name in ("answers.parquet", "predictions.parquet"):
+        before, after = (pd.read_parquet(tmp_path / d / name) for d in ("run", "flipped"))
+        pd.testing.assert_frame_equal(before, after)
+
+
+def test_default_still_drops_anomalous_history(tmp_path):
+    cfg = make_cfg(tmp_path)
+    assert cfg["template_gate"]["drop_known_anomalies"] is True
+    run(cfg, run_dir(tmp_path), LOG, models())
+    cfg["template_gate"]["drop_known_anomalies"] = False
+    run(cfg, run_dir(tmp_path, "a2prime"), LOG, models())
+    asked = [len(pd.read_parquet(tmp_path / d / "answers.parquet")) for d in ("run", "a2prime")]
+    assert asked[0] > asked[1]
+
+
 @pytest.mark.parametrize("name", ["template_gate_bgl_folds", "template_gate_bgl_val"])
 def test_bgl_configs_never_reach_the_test_split(name):
     """The BGL test labels stay closed until the user opens them (D-c84d)."""
@@ -294,3 +327,24 @@ def test_bgl_test_config_only_stores_answers():
         )
     assert cfg.template_gate.answers_only is True
     assert cfg.template_gate.known_until == 33235
+
+
+def _gate_config(name: str) -> dict:
+    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
+        cfg = compose("config", overrides=[f"experiment={name}", "run_name=x"])
+    return OmegaConf.to_container(cfg, resolve=False)
+
+
+@pytest.mark.parametrize("name", ["folds", "val", "test_answers"])
+def test_a2prime_configs_differ_only_in_the_history(name):
+    a2, a2prime = (_gate_config(f"template_gate_bgl_{name}{end}") for end in ("", "_a2prime"))
+    assert a2["template_gate"].pop("drop_known_anomalies") is True
+    assert a2prime["template_gate"].pop("drop_known_anomalies") is False
+    for cfg in (a2, a2prime):
+        cfg.pop("note"), cfg["template_gate"].pop("name")
+    assert a2 == a2prime
+
+
+def test_a2prime_test_config_only_stores_answers():
+    gate = _gate_config("template_gate_bgl_test_answers_a2prime")["template_gate"]
+    assert gate["answers_only"] is True and gate["known_until"] == 33235
