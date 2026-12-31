@@ -5,6 +5,7 @@ limit: ???  # windows whose labels may be read, from the start of the log; null 
 folds: null  # {n_parts, n_history}: rolling folds over the limit (spec 4.1), or
 start: null  # one span from this window to the limit
 known_until: null  # known templates come from windows before this one; null = before each span
+drop_known_anomalies: true  # false: A2' (spec 3.6), anomalous windows count as known history too
 answers_only: false  # true: store answers and predictions, then stop; no label from known_until on is kept
 store_evidence: false  # true: also store the labelled lines and the lines of new templates (error analysis, demo)
 rules: ???  # names in methods/template_gate.py RULES, plus keyword

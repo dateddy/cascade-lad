@@ -29,3 +29,9 @@ def test_known_windows_are_normal_and_earlier():
     changed = labels.copy()
     changed[4:] = 1 - changed[4:]  # labels from the start on must not matter
     assert known_windows(changed, 4).tolist() == [0, 2, 3]
+
+
+def test_known_windows_keep_anomalous_ones_when_not_dropped():
+    labels = np.array([0, 1, 0, 0, 1, 0])
+    assert known_windows(labels, 4, drop_anomalies=False).tolist() == [0, 1, 2, 3]
+    assert known_windows(1 - labels, 4, drop_anomalies=False).tolist() == [0, 1, 2, 3]

@@ -308,14 +308,14 @@ Reference systems at the same ρ:
 
 - **A1 (time order):** training data precede validation data, which precede test data.
 - **A2 (normal-only training, main setting):** anomalous sequences are removed from D_tr and D_val. This is the standard assumption of DeepLog, LogBERT and RAPID, often called semi-supervised: removing them uses labels once, before training, as an operator would by curating a clean period of logs.
-- **A2′ (unfiltered training, ablation):** D_tr and D_val keep their anomalous sequences. Results under A2′ test whether the method still works when no labels are used at all.
+- **A2′ (unfiltered training, ablation):** D_tr and D_val keep their anomalous sequences. Results under A2′ test whether the method still works when no labels are used at all. For gate 2 it means that a template is known if it occurs in any window of the history, not only in a normal one. The ablation is run for gate 2 of v0.4 only (D-f188).
 - **A3 (label use, D-dd63):** apart from the filtering in A2, test labels are used only for evaluation, with one exception: if the pilot is unclear, J on the test split decides go or no-go (Section 4.4). Validation labels (D_val⁺) are used for two things, both before LLM-only runs on the test split: the go/no-go of the pilot (Section 4.4) and the hypothesis thresholds (Section 4.6). Labels are never used to fit a detector, to set a detection threshold or to choose which windows the LLM sees. **Added in v0.4:** labels inside D_tr may be used to choose the wording of the question, its unit (window or template) and the confirmation rule. Class B was written after the errors of the pilot on D_val⁺ had been seen, so the validation period is no longer fresh evidence for v0.4; only the BGL test split and Thunderbird are.
 - **A4 (LLM):** the LLM is open-weight, frozen (no fine-tuning) and queried at temperature 0. In v0.4 it runs locally from weight files pinned by checksum (Section 6.3). In v0.3 it runs on a hosted inference provider; the weights are public and pinned, so the runs can be repeated, and a deployment can serve the same weights locally (D-0d09). It sees only sequence content.
 - **A5 (parser):** Drain runs online over the stream in time order (`fit_on=stream`); each line's template id is fixed when the line is processed, so later lines cannot change earlier ids.
 
 ### 3.7 Terminology
 
-In the title, "unsupervised" means that no anomaly label trains the detector, sets a detection threshold or reaches the LLM. A2 still uses labels once, to filter the training and validation data, and the literature usually calls that setting semi-supervised; v0.4 also uses labels of the training period once, offline, to choose the question and the rule (A3); nothing labelled is needed to run the method on a new log. This work reports results under both A2 and A2′ and uses that distinction explicitly when comparing with other methods.
+In the title, "unsupervised" means that no anomaly label trains the detector, sets a detection threshold or reaches the LLM. A2 still uses labels once, to filter the training and validation data, and the literature usually calls that setting semi-supervised; v0.4 also uses labels of the training period once, offline, to choose the question and the rule (A3); under A2 the history of gate 2 must be filtered with labels on every new log, and only under A2′ is nothing labelled needed to run it. This work reports results under both A2 and A2′ and uses that distinction explicitly when comparing with other methods.
 
 ## 4. Evaluation
 
@@ -571,6 +571,20 @@ Two models − same model again: +0.159 [+0.034, +0.334]; − Qwen alone: +0.119
 - **Part of the errors may lie in the labels.** 21 of the 52 false alarms on test, and 41 of 90 on the folds, state a failure in plain words. This is a reading, not a correction of the numbers.
 - **Limits.** Causes and definitions were fixed on the folds and validation before the third read (commit 545cc4c), but Claude assigned them, with no second rater; one template has one cause, the first definition that fits. The analysis describes the errors and changes nothing in the method.
 
+**Without the label filter of the history (A2′; Section 4.5).** Full table: `results/tables/v04_a2prime.md` (runs E-5772, E-b042, E-978f, 2026-12-29). The prediction, recall of at most about 0.22 on validation, was recorded before the runs (D-f188). The test labels were read a fourth time, together with the v0.3 policy table (D-5e81); the predictions had been stored before. This is an ablation, not fresh evidence.
+
+| F1 [95%, by day] | 7 folds, A2 | A2′ | Validation, A2 | A2′ | Test, A2 | A2′ |
+|---|---|---|---|---|---|---|
+| Routing-only | 0.372 | 0.244 | 0.820 | 0.269 | 0.280 | 0.255 |
+| Keyword | 0.746 | 0.462 | 0.844 | 0.066 | 0.611 | 0.542 |
+| Severity | 0.907 | 0.647 | 0.962 | 0.304 | 0.949 | 0.877 |
+| **Qwen with severity (v0.4)** | 0.958 [0.916, 0.988] | 0.591 [0.438, 0.713] | 0.970 [0.951, 0.984] | 0.166 [0.096, 0.264] | 0.972 [0.952, 0.986] | 0.877 [0.822, 0.919] |
+
+- **The loss is in recall.** A failure that already occurred in the history is known, so gate 2 never asks about it. Of the anomalous windows, 285 of 696 on the folds, 489 of 628 on validation and 84 of 805 on test hold no new template at all.
+- **The gain of the LLM over the severity disappears.** v0.4 − severity is −0.056 [−0.120, −0.007] on the folds, −0.138 [−0.191, −0.090] on validation and −0.000 [−0.018, +0.022] on test. The severity rule also flags harmless FATAL templates that share a window with a known failure; the LLM clears them and loses the window. On validation v0.4 misses none of the 8 faulty new templates, so all 61 anomalous windows that only the severity rule catches are found this way.
+- **v0.4 still beats routing-only and keywords on test**, by +0.622 [+0.328, +0.774] and +0.335 [+0.216, +0.448]. On validation it is below routing-only.
+- The size of the loss depends on how many failures of the scored period had occurred before, so it differs between periods. H1-T, H1-S and H4-T are judged under A2 and do not change.
+
 Rules for reported numbers:
 - They are used only where the protocol matches: BGL with chronological 100-line windows. Published HDFS numbers use a random split and are compared only with our random-split run.
 - They are marked "reported" in every table, with their source, and never averaged with our runs.
@@ -632,7 +646,7 @@ Rules for reported numbers:
 | Stage-1 changes to DeepLog | End-of-session target on / off × flag-rate threshold / top-g rule (g = 9) | How much do our changes to the original DeepLog matter? | RQ1 |
 | Stage-2 controls | LLM / routing-only / detector + filter / random flagging (Section 4.3) | Does the gain come from the LLM, from the filter or from the detector's ranking? | RQ1 |
 
-A2′ changes what "new" means, so it is run early (M4). Under A2, filtering by label also removes templates that occur only in anomalous training windows; when such a failure returns, it counts as new and goes to the LLM. With the unfiltered vocabulary the new-template windows of the validation period fall from 902 to 404 and the anomalous ones among them from 627 to 139; on test the windows fall only from 4,941 to 4,854 (exploratory). Under A2′ the filter is off, and a known failure can be caught only by gate 1.
+A2′ changes what "new" means, so it is run early (M4). Under A2, filtering by label also removes templates that occur only in anomalous training windows; when such a failure returns, it counts as new and goes to the LLM. With the unfiltered vocabulary the new-template windows of the validation period fall from 902 to 404 and the anomalous ones among them from 627 to 139; on test the windows fall only from 4,941 to 4,854 (exploratory; logged since as 404 and 4,854 windows, E-b042 and E-978f). A known failure can then be caught only by gate 1, which flags no BGL test window. The ablation covers gate 2 of v0.4 on BGL; DeepLog is not retrained and the v0.3 cascade is not run under A2′ (D-f188). Results are in Section 4.3.
 
 ### 4.6 Success criteria
 
@@ -938,7 +952,7 @@ BGL, chronological 80/20 split, 100-line windows [Guan et al., 2025, Table II], 
 2. **A comparison of ways to confirm a stored answer without labels at run time.** On BGL the severity is the source that works. Over the three test periods (BGL test and the two Thunderbird slices), a second LLM beats the model's own confidence in none and asking the same model again in one, where "beats" means an interval above 0.
 3. **A severity rule on new templates as a baseline that needs no LLM.** It reaches 0.949 on BGL test, so an LLM result on BGL that omits it can overstate the LLM. Among the works read, none reports it.
 
-Not claimed: that a second LLM replaces a missing severity, that v0.4 is cheaper than v0.3, that any LLM will do, or that v0.4 beats supervised methods, whose published numbers use another split. Nor that v0.4 works with no labels at all: every result above removes anomalous windows from the training history (A2), and gate 2 without that filter (A2′) has not been measured yet.
+Not claimed: that a second LLM replaces a missing severity, that v0.4 is cheaper than v0.3, that any LLM will do, or that v0.4 beats supervised methods, whose published numbers use another split. Nor that v0.4 works with no labels at all: every result above removes anomalous windows from the training history (A2), and without that filter (A2′) F1 on BGL test falls from 0.972 to 0.877, no better than severity alone (Section 4.3).
 
 The paragraph below is the v0.3 gap, which asked only about repeated confirmation.
 
@@ -1003,7 +1017,7 @@ In this order:
 5. ~~Run retrieval with k = 1 and 3 only.~~ Applied further in v0.3: RQ3 dropped.
 6. Drop the HDFS cascade run and report HDFS for the baselines only (trigger: K4 in Section 10.2).
 
-RQ1 and RQ2 on BGL, the minimum bar in Section 4.6, the RQ4 analysis on BGL, the A2′ ablation on BGL (D-c7a2), and the demo are never reduced.
+RQ1 and RQ2 on BGL, the minimum bar in Section 4.6, the RQ4 analysis on BGL, the A2′ ablation on BGL (D-c7a2), and the demo are never reduced. The A2′ ablation means gate 2 of v0.4 only (D-f188). The main RQ4 result is the confirmation ablation of v0.4; the policy table of v0.3 is a secondary result.
 
 ## 9. Risks and fallbacks
 
@@ -1046,7 +1060,8 @@ If the cascade fails the minimum bar in Section 4.6, the thesis still delivers:
 ### 9.3 Threats to validity
 
 **Internal validity**
-- Assumption A2 uses labels once to filter training data. This also decides which templates count as new. The A2′ ablation measures how much results depend on it (Section 4.5).
+- Assumption A2 uses labels once to filter training data. This also decides which templates count as new. The A2′ ablation measures how much results depend on it: a lot (Section 4.3). A deployment without labelled history should expect the A2′ numbers, not the main ones.
+- The chat template of Llama 3.1 puts the current date in the prompt, so an answer of the second model depends on the day it was asked: probabilities moved by up to 0.09 between 28 and 29 December 2026 on 12 checked lines. The 7 new answers of the A2′ runs were asked under the date of the stored ones, 28 December. On the 70/10/20 split of Thunderbird, 2 and 46 answers were asked on 29 December and the others on 28 December. Qwen's answers do not depend on the date.
 - v0.4 was designed on labels of the BGL training period, and class B after reading pilot errors on the validation period. Numbers on both periods are optimistic. The evidence for v0.4 is the BGL test split and Thunderbird, on which nothing was chosen.
 - Validation labels decide go or no-go and set the hypothesis thresholds (D-dd63). They never reach the detector, its threshold or the prompt.
 - The prompt is checked on a labeled development slice. Changes are limited to format and clear failures, and every version is logged (Section 6.3).

@@ -1,0 +1,44 @@
+# A2 against A2' (spec v0.4, 3.6 and 4.5) in gate 2 on BGL, from stored runs.
+# Run: python scripts/gate_tables.py --config-name gate_tables_a2prime
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+title: "Gate 2 of v0.4 without the label filter of the history (A2')"
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored runs must equal their entry here
+table_file: results/tables/v04_a2prime.md
+notes:
+  - "A2 (main setting): a template is known if it occurs in a normal window of the history, so labels filter the history. A2' (ablation): it is known if it occurs in any window of the history, and no label is needed to run gate 2. Everything else is equal."
+  - "Under A2' a failure that already occurred in the history is known, so gate 2 never asks about it. The misses of routing-only count the anomalous windows that no rule can reach."
+  - "The BGL test labels had been read before (D-ad4d): the A2' numbers on test are an ablation, not fresh evidence (D-f188)."
+
+periods:
+  - {title: "7 folds, A2", evidence: design, id: E-f6a3, run: 2026-12-28_bgl_template_gate_folds_v2}
+  - {title: "7 folds, A2'", evidence: ablation, id: E-5772, run: 2026-12-29_bgl_template_gate_folds_a2prime, drop_known_anomalies: false}
+  - {title: "Validation, A2", evidence: design, id: E-3463, run: 2026-12-28_bgl_template_gate_val_v2}
+  - {title: "Validation, A2'", evidence: ablation, id: E-b042, run: 2026-12-29_bgl_template_gate_val_a2prime_r2, drop_known_anomalies: false}
+  - {title: "Test, A2", evidence: test, id: E-3645, run: 2026-12-28_bgl_template_gate_test}
+  - {title: "Test, A2'", evidence: ablation, id: E-978f, run: 2026-12-29_bgl_template_gate_test_a2prime, drop_known_anomalies: false}
+
+confirmation:  # rule -> label, in the order of the rows
+  routing: Routing-only
+  keyword: Keyword
+  severity: Severity alone
+  none: None (LLM alone)
+  own_confidence: Own confidence
+  same_model: Same model again
+  two_models: Second model
+  llm_severity: LLM and severity (v0.4)
+  two_models_severity: Second model and severity
+pairs:  # only pairs that the runs stored
+  - [llm_severity, routing]
+  - [llm_severity, keyword]
+  - [llm_severity, severity]
+  - [llm_severity, same_model]
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .
