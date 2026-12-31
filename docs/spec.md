@@ -155,6 +155,7 @@ When logs evolve, the verdict on a new template is stored and reused for later w
 - **Setup:** chronological split on BGL, whose logs change naturally over time (51.6% of test windows hold a template id never seen in training). Only new-template windows are compared. A comparison of F1 between known-template and new-template windows is not used: anomalies are at most 0.2% of one group and 16% of the other, so the lightweight model's F1 is higher on new templates and "degradation" has the wrong sign. The injection complement of v0.2 (LogRobust-style perturbations) is dropped in v0.3 (D-086d).
 - **Mechanism tested:** a template-id detector can only flag novelty; the cascade's LLM decides whether each new template is benign or a failure, and the template registry turns those decisions into an allowlist that adapts to the drift (Section 3.5). The errors are those of a real LLM, not simulated flips.
 - **Answered by:** a table on new-template windows with the share of false positives cleared, the share of anomalies lost and J, for each registry policy and without a registry; plus registry statistics: templates per final state, templates wrongly allowed or wrongly flagged, the windows those states decided wrongly (evaluation only), and the uncertain rate.
+- **Result (v0.3, secondary, for the appendix; run E-0aa8, 2026-12-29):** **H4 fails on BGL test.** A = 3 gives J 0.621 and A = 1 gives 0.619; the gain of 0.0015 is far below Δ₄ = 0.05, and its lower bound is 0. Confirmation does limit what stored states decide: 1,194 instead of 1,508 windows get a false alarm from a stored state. But the same LLM then judges those windows itself and flags nearly all of them, so only 6 more of the 4,136 normal windows are cleared, for 76 more calls. Without a registry J is 0.618: the errors come from the LLM's own answers, not from storing them. The keyword rule reaches J 0.749. No policy loses an anomalous window. All policies replay one LLM run (D-2dfb), and the test labels had been read before. Table: `results/tables/v03_registry.md`.
 
 ### Symbols and metrics
 
@@ -680,7 +681,7 @@ If the bar is not met, the result is reported as a negative finding with an anal
 | C | Stage-1 ablations and diagnostics: end-of-session target × decision rule, gate-1 score, flag-rate grid, parser, A2′ | Ours | RQ1, RQ4 |
 | D | Stage-2 controls and LLM ablations (Section 4.5) | Ours | RQ1, RQ2 |
 | ~~E~~ | Retrieved context: dropped with RQ3 | – | – |
-| F | New-template windows on BGL: Spec_flag, Rec_flag and J per registry policy, with counts; registry statistics; damage of wrong states | Ours | RQ4 |
+| F | v0.3 cascade, appendix (`results/tables/v03_registry.md`): new-template windows on BGL with false alarms cleared, anomalies lost and J per registry policy; registry statistics; damage of wrong states | Ours | RQ4, H4 |
 | App. | Reproduction check (Section 4.4) | Reference, g tuned on test labels | Implementation check |
 | G | v0.4 on BGL: keyword, severity, LLM alone, same model again, two models, LLM with severity, v0.3 cascade; windows and templates | Ours | H1-T, H1-S, H2-T, H4-T |
 | H | Thunderbird: the same rows without severity; rolling folds, then the 70/10/20 split | Ours, frozen from BGL | H4-T |
