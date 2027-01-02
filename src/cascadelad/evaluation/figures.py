@@ -1,9 +1,10 @@
-"""Interval plots as standalone SVG, written without a plotting library."""
+"""Interval and cost plots as standalone SVG, written without a plotting library."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from math import log10
 from xml.sax.saxutils import escape
 
 # px at 96 dpi; three panels are 7.2 in wide, a full page width, so the text prints at 8 to 9 pt
@@ -11,6 +12,8 @@ FONT, SMALL = 12, 11
 LABELS, PANEL, GAP, RIGHT = 171, 147, 30, 16
 ROW, TOP, BOTTOM = 22, 30, 44
 INK, GREY, GRID, MAIN = "#222222", "#5f6368", "#e3e5e8", "#0b5cad"
+# a grid of values against costs, as wide as three panels; costs of 0 stand left of the log axis
+LEFT, WIDE, CELL, ZERO, CUT, CELL_GAP, ROW_GAP = 52, 285, 150, 62, 46, 42, 50
 
 
 @dataclass(frozen=True)
@@ -112,4 +115,117 @@ def forest(
             else:
                 out.append(f'<circle cx="{cx:.1f}" cy="{y:.1f}" r="2.8" fill="{colour}"/>')
     out.append(_text((LABELS + width - RIGHT) / 2, bottom + 35, xlabel, "middle"))
+    return "\n".join([*out, "</svg>"]) + "\n"
+
+
+@dataclass(frozen=True)
+class CostPoint:
+    """One system: what it costs and what it reaches, by name."""
+
+    label: str  # points that share a label share one legend entry
+    shape: str  # diamond: the main one, in blue; ring: drawn without its interval
+    costs: Mapping[str, float]
+    marks: Mapping[str, Mark]
+
+
+def _shape(shape: str, x: float, y: float) -> str:
+    fill = MAIN if shape == "diamond" else INK
+    if shape in ("circle", "ring"):
+        style = f'fill="{fill}"' if shape == "circle" else f'fill="none" stroke="{fill}"'
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.8" {style}/>'
+    corners = {
+        "diamond": [(-5, 0), (0, -5), (5, 0), (0, 5)],
+        "square": [(-3, -3), (3, -3), (3, 3), (-3, 3)],
+        "up": [(-4, 3), (4, 3), (0, -5)],
+        "down": [(-4, -3), (4, -3), (0, 5)],
+    }
+    if shape not in corners:
+        raise ValueError(f"unknown shape {shape!r}")
+    points = " ".join(f"{x + dx:.1f},{y + dy:.1f}" for dx, dy in corners[shape])
+    return f'<polygon points="{points}" fill="{fill}"/>'
+
+
+def _cost_x(points: Sequence[CostPoint], cost: str, ticks: Sequence[float]) -> list[float]:
+    """Offset of each point in its cell: log scale, and an even spread for the costs of 0."""
+    lo, hi = min(ticks), max(ticks)
+    free = [i for i, p in enumerate(points) if p.costs[cost] == 0]
+    found = []
+    for i, p in enumerate(points):
+        value = p.costs[cost]
+        if value != 0 and not lo <= value <= hi:
+            raise ValueError(f"{p.label}: {cost} {value} is outside the axis [{lo}, {hi}]")
+        if value == 0:
+            found.append(CUT * (free.index(i) + 1) / (len(free) + 1))
+        else:
+            found.append(ZERO + log10(value / lo) / log10(hi / lo) * (WIDE - ZERO - RIGHT))
+    return found
+
+
+def cost_grid(
+    points: Sequence[CostPoint],
+    values: Mapping[str, str],
+    costs: Mapping[str, Mapping],
+    *,
+    ticks: Sequence[float],
+) -> str:
+    """One row of cells per value, one column per cost, every point in every cell.
+
+    `values` maps a value to its title, `costs` a cost to its axis label and ticks. As in
+    `forest`, what lies outside an axis raises.
+    """
+    lo, hi = min(ticks), max(ticks)
+    for p in points:
+        for name in values:
+            m = p.marks[name]
+            if not lo <= m.low <= m.point <= m.high <= hi:
+                raise ValueError(f"{p.label}, {name}: {m} is not ordered inside [{lo}, {hi}]")
+    width = LEFT + len(costs) * (WIDE + CELL_GAP) - CELL_GAP + RIGHT
+    bottom = TOP + len(values) * (CELL + ROW_GAP) - ROW_GAP
+    height = bottom + 72
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" font-family="Helvetica, Arial, sans-serif">',
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
+    ]
+    for c, (cost, axis) in enumerate(costs.items()):
+        left = LEFT + c * (WIDE + CELL_GAP)
+        at = [left + x for x in _cost_x(points, cost, axis["ticks"])]
+        scale = [CostPoint("", "", {cost: t}, {}) for t in axis["ticks"]]
+        grid = [left + x for x in _cost_x(scale, cost, axis["ticks"])]
+        for r, (value, title) in enumerate(values.items()):
+            top = TOP + r * (CELL + ROW_GAP)
+            base = top + CELL
+
+            def y(v: float, base: float = base) -> float:
+                return base - (v - lo) / (hi - lo) * CELL
+
+            out.append(_text(left, top - 9, title))
+            for t in ticks:
+                out.append(_line(left, y(t), left + WIDE, y(t), GRID, 1))
+                if c == 0:
+                    out.append(_text(left - 8, y(t) + 4, f"{t:g}", "end", SMALL, GREY))
+            out.append(_line(left + CUT, top, left + CUT, base, GREY, 1, "4 3"))
+            out.append(_text(left + CUT / 2, base + 15, "0", "middle", SMALL, GREY))
+            for x, t in zip(grid, axis["ticks"], strict=True):
+                name = f"{t / 1e6:g}M" if t >= 1e5 else f"{t:,.0f}"
+                out.append(_line(x, top, x, base, GRID, 1))
+                out.append(_text(x, base + 15, name, "middle", SMALL, GREY))
+            # rings first, so that they never hide a named point
+            for x, p in sorted(zip(at, points, strict=True), key=lambda xp: xp[1].shape != "ring"):
+                m = p.marks[value]
+                if p.shape != "ring":
+                    a, b = y(m.low), y(m.high)
+                    bar = f"M{x - 4:.1f} {a:.1f}H{x + 4:.1f}M{x:.1f} {a:.1f}V{b:.1f}"
+                    bar += f"M{x - 4:.1f} {b:.1f}H{x + 4:.1f}"
+                    colour = MAIN if p.shape == "diamond" else INK
+                    out.append(
+                        f'<path d="{bar}" stroke="{colour}" stroke-width="1.2" fill="none"/>'
+                    )
+                out.append(_shape(p.shape, x, y(m.point)))
+        out.append(_text(left + WIDE / 2, bottom + 37, axis["label"], "middle"))
+    x = LEFT + 5
+    for label, shape in {p.label: p.shape for p in points}.items():
+        out.append(_shape(shape, x, bottom + 57))
+        out.append(_text(x + 9, bottom + 61, label, size=SMALL))
+        x += 27 + 5.6 * len(label)  # about the width of the text
     return "\n".join([*out, "</svg>"]) + "\n"
