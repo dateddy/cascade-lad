@@ -676,7 +676,7 @@ If the bar is not met, the result is reported as a negative finding with an anal
 | ID | Content | Protocol | Answers |
 |---|---|---|---|
 | A | Trivial baselines, keyword, PCA, DeepLog (= detector-only), detector + filter, routing-only, LLM-only, cascade; plus Spec_flag, Rec_flag and J with the counts behind them | Ours: chronological split, label-free threshold, 3 seeds | RQ1 |
-| A-fig | F1 and J versus calls and tokens for each registry policy on BGL, with routing-only and LLM-only as the two ends | Ours | RQ2 |
+| A-fig | v0.3 cascade, appendix (`results/figures/v03_f1_cost.svg`): F1 and J versus calls and input tokens for each registry policy on BGL, with routing-only and LLM-only as the two ends, and keyword as a rule without calls | Ours | RQ2 |
 | B | Reported numbers next to our runs under the same protocol (HDFS: random split; BGL: chronological 80/20, 100-line windows) | Reference | Comparability |
 | C | Stage-1 ablations and diagnostics: end-of-session target × decision rule, gate-1 score, flag-rate grid, parser, A2′ | Ours | RQ1, RQ4 |
 | D | Stage-2 controls and LLM ablations (Section 4.5) | Ours | RQ1, RQ2 |
