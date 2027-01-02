@@ -1,0 +1,33 @@
+# Figure A-fig of the v0.3 cascade (spec 4.7), from a stored evaluation.
+# Run: python scripts/cost_figure.py
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored run must equal its entry here
+id: E-0aa8
+run: 2026-12-29_bgl_cascade_evaluate_test_llm1_seed012
+figure_file: results/figures/v03_f1_cost.svg
+
+values: {f1: "F1, all windows", j: "J, windows with a new template"}
+ticks: [0, 0.25, 0.5, 0.75, 1]
+costs:  # totals over the period, as in results/tables/v03_registry.md
+  calls: {label: LLM calls (log scale), ticks: [100, 1000, 10000]}
+  prompt_tokens: {label: Input tokens (log scale), ticks: [300000, 1000000, 10000000, 30000000]}
+
+points:  # a ring has no interval: the intervals of these policies lie on top of each other
+  - {label: Routing only, shape: up, systems: [routing_only]}
+  - {label: Keyword, shape: square, systems: [keyword]}
+  - {label: "K = 3, A = 3 (main)", shape: diamond, systems: [k3_a3]}
+  - label: Other registry policies
+    shape: ring
+    systems: [k1_a1, k1_a3, k1_a5, k3_a1, k3_a5, k5_a1, k5_a3, k5_a5, k3_a3_all_open]
+  - {label: No registry, shape: circle, systems: [no_registry]}
+  - {label: LLM only, shape: down, systems: [llm_only]}
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .

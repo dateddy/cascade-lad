@@ -1,0 +1,9 @@
+# @package _global_
+# Spec v0.4: Thunderbird, first 10M lines. The parser is BGL's, so nothing is tuned here.
+defaults:
+  - override /dataset: thunderbird
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+note: prepare_thunderbird

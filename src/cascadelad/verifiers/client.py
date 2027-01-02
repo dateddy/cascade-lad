@@ -4,6 +4,9 @@ The API key is read from an environment variable, and only when a call is really
 runs replay offline without one. It never enters the cache key, the cache file, the logs or any
 config.
 
+`LLMClient.complete` may be called from several threads: one lock per cache key, so equal prompts
+send one call, and one for the counters. No lock is shared between different keys during a call.
+
 Only a usable response is cached. Network errors, timeouts, HTTP 429 and 5xx are retried with
 backoff (D-f18d), also when a gateway reports them in the body of an HTTP 200; a response with
 reasoning (D-1e64), from another upstream than expected, without content or without choices raises.
@@ -16,6 +19,7 @@ import http.client
 import json
 import logging
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -102,22 +106,35 @@ class LLMResponse:
     model: str | None = None
     reasoning_tokens: int | None = None
     cost: float | None = None  # usage.cost, in the gateway's own unit (OpenRouter: credits)
+    # (token, logprob) candidates of the first output token; None unless the request asked for them.
+    top_logprobs: tuple[tuple[str, float], ...] | None = None
 
 
 def cache_key(
-    messages: Sequence[Mapping[str, str]], model: str, params: Mapping, *, provider: str | None
+    messages: Sequence[Mapping[str, str]],
+    model: str,
+    params: Mapping,
+    *,
+    provider: str | None,
+    run_index: int = 1,
 ) -> str:
     """sha256 of messages, model, request params and provider. Holds no API key, no base_url.
 
     The provider is part of the key so two providers (or a local server) serving the same model
     id never share cached answers: precision and serving stack can change the output.
+    `run_index` keeps repeated runs of one prompt apart (D-205e). It enters the payload from 2 on,
+    so run 1 keeps the key it always had (D-86eb).
     """
+    if run_index < 1:
+        raise ValueError(f"run_index must be 1 or larger, got {run_index}")
     payload = {
         "messages": [dict(m) for m in messages],
         "model": model,
         "params": dict(params),
         "provider": provider,
     }
+    if run_index > 1:
+        payload["run_index"] = run_index
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -144,7 +161,17 @@ def _reported(raw: object) -> dict:
         "model": raw.get("model"),
         "reasoning_tokens": details.get("reasoning_tokens"),
         "cost": usage.get("cost"),
+        "top_logprobs": _top_logprobs(raw),
     }
+
+
+def _top_logprobs(raw: dict) -> tuple[tuple[str, float], ...] | None:
+    """The first token's candidates in choices[0].logprobs, or None when there are none."""
+    try:
+        first = raw["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
+        return tuple((str(item["token"]), float(item["logprob"])) for item in first)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
 
 
 def _body_error(raw: object) -> tuple[int, str] | None:
@@ -248,6 +275,8 @@ class LLMClient:
             "api": {"calls": 0, "retries": 0, "prompt_tokens": 0, "completion_tokens": 0},
             "cache": {"hits": 0, "prompt_tokens": 0, "completion_tokens": 0},
         }
+        self._lock = threading.Lock()  # guards stats and _key_locks
+        self._key_locks: dict[str, threading.Lock] = {}
 
     def _api_key(self) -> str:
         var = self._cfg["api_key_env"]
@@ -310,7 +339,7 @@ class LLMClient:
             self._log.warning(
                 "llm retry %d/%d after %s, waiting %.1fs", attempt + 1, max_retries, what, wait
             )
-            self.stats["api"]["retries"] += 1
+            self._count("api", "retries")
             self._sleep(wait)
             delay *= float(retry["backoff_multiplier"])
         raise AssertionError("unreachable")
@@ -319,65 +348,20 @@ class LLMClient:
         """Answer from the cache, or call the provider and cache a usable response."""
         model = self._cfg["model"]
         params = self._request_params()
-        key = cache_key(messages, model, params, provider=self._cfg["provider"])
+        run_index = int(self._cfg.get("run_index", 1))
+        key = cache_key(
+            messages, model, params, provider=self._cfg["provider"], run_index=run_index
+        )
         path = Path(self._cfg["cache_dir"]) / key[:2] / f"{key}.json"
 
-        start = time.perf_counter()
-        if path.exists():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            resp = LLMResponse(
-                text=data["text"],
-                prompt_tokens=int(data["prompt_tokens"]),
-                completion_tokens=int(data["completion_tokens"]),
-                latency_ms=float(data["latency_ms"]),
-                cached=True,
-                key=key,
-                finish_reason=data["finish_reason"],
-                cache_read_ms=(time.perf_counter() - start) * 1000.0,
-                **_reported(data["response"]),
-            )
-            self.stats["cache"]["hits"] += 1
-            self._count_tokens("cache", resp.prompt_tokens, resp.completion_tokens)
-        else:
-            body = {"model": model, "messages": [dict(m) for m in messages], **params}
-            raw, latency_ms = self._call_with_retry(body)
-            prompt_tokens, completion_tokens = _usage(raw)
-            self.stats["api"]["calls"] += 1
-            self._count_tokens("api", prompt_tokens, completion_tokens)
-            reported = _reported(raw)
-            # Before the checks, so a rejected response also shows who served it and how.
-            self._log.info(
-                "llm response key=%s upstream=%s model=%s reasoning_tokens=%s cost=%s "
-                "prompt_tokens=%d completion_tokens=%d latency_ms=%.1f",
-                key[:12],
-                reported["upstream"],
-                reported["model"],
-                reported["reasoning_tokens"],
-                reported["cost"],
-                prompt_tokens,
-                completion_tokens,
-                latency_ms,
-            )
-            _check_upstream(raw, self._cfg.get("expected_upstream"))
-
-            def build(text: str, finish_reason: str | None) -> LLMResponse:
-                return LLMResponse(
-                    text=text,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    latency_ms=latency_ms,
-                    cached=False,
-                    key=key,
-                    finish_reason=finish_reason,
-                    **reported,
-                )
-
-            try:
-                resp = build(*_usable_text(raw))
-            except EmptyContentError as err:
-                err.response = build("", raw["choices"][0].get("finish_reason"))
-                raise
-            self._write_cache(path, resp, raw, messages, model, params, self._cfg["provider"])
+        # Held over lookup, call and write: a second thread with this prompt waits, then hits.
+        with self._key_lock(key):
+            if path.exists():
+                resp = self._read_cache(path, key)
+            else:
+                resp, raw = self._call(key, messages, model, params)
+                provider = self._cfg["provider"]
+                self._write_cache(path, resp, raw, messages, model, params, provider, run_index)
 
         self._log.info(
             "llm call key=%s cached=%s prompt_tokens=%d completion_tokens=%d latency_ms=%.1f "
@@ -392,9 +376,77 @@ class LLMClient:
         )
         return resp
 
-    def _count_tokens(self, source: str, prompt_tokens: int, completion_tokens: int) -> None:
-        self.stats[source]["prompt_tokens"] += prompt_tokens
-        self.stats[source]["completion_tokens"] += completion_tokens
+    def _key_lock(self, key: str) -> threading.Lock:
+        with self._lock:
+            return self._key_locks.setdefault(key, threading.Lock())
+
+    def _read_cache(self, path: Path, key: str) -> LLMResponse:
+        start = time.perf_counter()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        resp = LLMResponse(
+            text=data["text"],
+            prompt_tokens=int(data["prompt_tokens"]),
+            completion_tokens=int(data["completion_tokens"]),
+            latency_ms=float(data["latency_ms"]),
+            cached=True,
+            key=key,
+            finish_reason=data["finish_reason"],
+            cache_read_ms=(time.perf_counter() - start) * 1000.0,
+            **_reported(data["response"]),
+        )
+        self._count("cache", "hits", resp.prompt_tokens, resp.completion_tokens)
+        return resp
+
+    def _call(
+        self, key: str, messages: Sequence[Mapping[str, str]], model: str, params: Mapping
+    ) -> tuple[LLMResponse, dict]:
+        """(usable response, raw response) of a real call; raises when it must not be cached."""
+        body = {"model": model, "messages": [dict(m) for m in messages], **params}
+        raw, latency_ms = self._call_with_retry(body)
+        prompt_tokens, completion_tokens = _usage(raw)
+        self._count("api", "calls", prompt_tokens, completion_tokens)
+        reported = _reported(raw)
+        # Before the checks, so a rejected response also shows who served it and how.
+        self._log.info(
+            "llm response key=%s upstream=%s model=%s reasoning_tokens=%s cost=%s "
+            "prompt_tokens=%d completion_tokens=%d latency_ms=%.1f",
+            key[:12],
+            reported["upstream"],
+            reported["model"],
+            reported["reasoning_tokens"],
+            reported["cost"],
+            prompt_tokens,
+            completion_tokens,
+            latency_ms,
+        )
+        _check_upstream(raw, self._cfg.get("expected_upstream"))
+
+        def build(text: str, finish_reason: str | None) -> LLMResponse:
+            return LLMResponse(
+                text=text,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                latency_ms=latency_ms,
+                cached=False,
+                key=key,
+                finish_reason=finish_reason,
+                **reported,
+            )
+
+        try:
+            return build(*_usable_text(raw)), raw
+        except EmptyContentError as err:
+            err.response = build("", raw["choices"][0].get("finish_reason"))
+            raise
+
+    def _count(
+        self, source: str, event: str, prompt_tokens: int = 0, completion_tokens: int = 0
+    ) -> None:
+        """Add one `event` of `source` and its tokens to the stats."""
+        with self._lock:
+            self.stats[source][event] += 1
+            self.stats[source]["prompt_tokens"] += prompt_tokens
+            self.stats[source]["completion_tokens"] += completion_tokens
 
     @staticmethod
     def _write_cache(
@@ -405,6 +457,7 @@ class LLMClient:
         model: str,
         params: Mapping,
         provider: str | None,
+        run_index: int,
     ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {
@@ -412,6 +465,7 @@ class LLMClient:
             "provider": provider,
             "model": model,
             "params": dict(params),
+            "run_index": run_index,
             "messages": [dict(m) for m in messages],
             "response": raw,
             "text": resp.text,

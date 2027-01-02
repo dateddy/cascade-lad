@@ -384,3 +384,15 @@ def test_s8_1_provider_configs():
     changed = {k for k in main if main[k] != fallback[k]}
     assert main.keys() == fallback.keys()
     assert changed == {"name", "provider", "base_url", "api_key_env"}
+
+
+def test_top_logprobs_survive_the_cache(tmp_path):
+    raw = {"choices": [{"message": {"content": "A"}}]}
+    plain, _ = make_client(tmp_path / "plain", lambda *args: raw)
+    assert plain.complete(MSGS).top_logprobs is None
+    first_token = {"token": "A", "top_logprobs": [{"token": "A", "logprob": -0.5}]}
+    raw["choices"][0]["logprobs"] = {"content": [first_token]}
+    client, _ = make_client(tmp_path / "asked", lambda *args: raw)
+    first, second = client.complete(MSGS), client.complete(MSGS)
+    assert second.cached and not first.cached
+    assert first.top_logprobs == second.top_logprobs == (("A", -0.5),)

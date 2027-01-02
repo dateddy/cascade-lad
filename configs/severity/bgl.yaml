@@ -1,0 +1,8 @@
+# @package severity
+# Severity field of BGL (spec v0.4, 3.5.1). Outside the dataset config, which enters every cache key.
+datasets: [bgl, bgl_2k]
+# "<facility> <component> <level>". Searched rather than taken from dataset.line_regex: 316 lines of
+# BGL.log have one header field too few or too many, which shifts that regex by a word.
+regex: ' (?:RAS|NULL) \S+ (?P<level>INFO|WARNING|ERROR|SEVERE|FAILURE|FATAL)(?=\s|$)'
+levels: [INFO, WARNING, ERROR, SEVERE, FAILURE, FATAL]
+severe: [FATAL, FAILURE]  # chosen on the training period, fixed

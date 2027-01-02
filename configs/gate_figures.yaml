@@ -1,0 +1,55 @@
+# Figures of gate 2 (spec v0.4, results of 4.3), from stored runs.
+# Run: python scripts/gate_figures.py
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored runs must equal their entry here
+figures_dir: results/figures
+table_g: {file: results/bgl_test_v04/table_g.json, id: E-3e7d, period: bgl_test}  # the v0.3 row
+
+periods:  # main: the v0.4 rule of the period; absent: why a row has no number
+  bgl_folds: {title: "BGL, 7 folds (design)", main: llm_severity, id: E-f6a3, run: 2026-12-28_bgl_template_gate_folds_v2}
+  bgl_val: {title: "BGL validation (design)", main: llm_severity, id: E-3463, run: 2026-12-28_bgl_template_gate_val_v2}
+  bgl_test: {title: "BGL test", main: llm_severity, id: E-3645, run: 2026-12-28_bgl_template_gate_test}
+  tb_first: {title: "Thunderbird, first 10M", main: two_models, id: E-67f8, run: 2026-12-28_thunderbird_template_gate_folds_r2, absent: "${absent}"}
+  tb_160m: {title: "Thunderbird, 160M–170M", main: two_models, id: E-8c4a, run: 2026-12-28_thunderbird160m_template_gate_folds, absent: "${absent}"}
+absent: {severity: no severity field, llm_severity: no severity field, two_models_severity: no severity field, cascade_v03: not run}
+
+labels:
+  routing: Routing-only
+  keyword: Keyword
+  severity: Severity
+  cascade_v03: v0.3 cascade (3 seeds)
+  none: LLM alone
+  own_confidence: LLM, own confidence
+  same_model: LLM, same model again
+  two_models: Two models
+  llm_severity: LLM + severity
+  two_models_severity: Two models + severity
+
+figures:
+  v04_f1:
+    periods: [bgl_test, tb_first, tb_160m]
+    rows: [routing, keyword, severity, cascade_v03, none, own_confidence, same_model, two_models, llm_severity, two_models_severity]
+    xlabel: "F1 with 95% interval by day (blue diamond: v0.4)"
+    ticks: [0, 0.25, 0.5, 0.75, 1]
+  v04_paired_severity:
+    minus_row: llm_severity
+    periods: [bgl_folds, bgl_val, bgl_test]
+    rows: [routing, keyword, severity, own_confidence, same_model]
+    xlabel: "F1 of LLM + severity (v0.4) minus F1 of the row, 95% interval by day"
+    ticks: [-0.25, 0, 0.25, 0.5, 0.75, 1]
+  v04_paired_two_models:
+    minus_row: two_models
+    periods: [bgl_test, tb_first, tb_160m]
+    rows: [keyword, none, own_confidence, same_model]
+    xlabel: "F1 of two models minus F1 of the row, 95% interval by day"
+    ticks: [-0.5, -0.25, 0, 0.25, 0.5]
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .

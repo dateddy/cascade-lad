@@ -62,7 +62,7 @@ Short names used below (run with `python`; paths relative to `.agentkit/`):
 
 ## Project: cascade-lad
 
-Unsupervised log anomaly detection on large-scale system logs. Two-gate cascade (spec v0.3): a template registry sends windows with an unsettled new template to an LLM verifier (gate 2); DeepLog scores the rest (gate 1) and its top-ρ% go to the same verifier. Zero-shot; retrieval is dropped in v0.3.
+Unsupervised log anomaly detection on large-scale system logs. Two-gate cascade (spec v0.4): each new template is judged once by an LLM and flagged only if an independent source agrees, the recorded severity or a second LLM (gate 2; the v0.3 registry of window verdicts is the comparison row); DeepLog scores the rest (gate 1) and its top-ρ% go to the same verifier. Zero-shot; retrieval is dropped in v0.3.
 
 - Spec (problem, RQs, hypotheses): `docs/spec.md`
 - Stage plan with done criteria: `docs/plan.md`. Work one stage at a time. A stage is done only when every done criterion for it in `docs/plan.md` passes.
@@ -85,7 +85,7 @@ Unsupervised log anomaly detection on large-scale system logs. Two-gate cascade 
 2. Vocab is built on train only; unseen template ids map to `<UNK>`. Templates come from Drain `fit_on=stream` (online, each line's id fixed when it is read; default) or `fit_on=train` (fit on the train lines the detector sees, frozen; ablation).
 3. Detectors train on normal train sequences only (`split.drop_train_anomalies: true`, default). `false` is the dirty-train ablation: a labeled exception, never the main result.
 4. Model selection (`best.pt`, early stopping) uses val loss on normal sequences. Never F1 or any metric that uses anomaly labels.
-5. Anomaly labels are used only for (a) dropping anomalous sequences from train and val (invariant 3; val is normal-only by default), (b) test evaluation, run once per run after training, and (c) the BGL validation period with its anomalous windows kept, read only by the pilot's go/no-go and the hypothesis thresholds of spec 4.6, before LLM-only runs on test (D-dd63). Detection thresholds and top-g never read val or test labels (`val_percentile` default, `pot`, `flag_rate`) and use the same procedure for every method.
+5. Anomaly labels are used only for (a) dropping anomalous sequences from train and val (invariant 3; val is normal-only by default), (b) test evaluation, run once per run after training, and (c) the BGL validation period with its anomalous windows kept, read only by the pilot's go/no-go and the hypothesis thresholds of spec 4.6, before LLM-only runs on test (D-dd63), and (d) labels inside the train period, offline, to choose the LLM question, its unit and the confirmation rule (spec v0.4, user 2026-12-28; never for a detector or a threshold, and never on Thunderbird). Detection thresholds and top-g never read val or test labels (`val_percentile` default, `pot`, `flag_rate`) and use the same procedure for every method.
 6. Verifier retrieval draws only from unlabeled train windows.
 7. Every method is evaluated through `evaluation/` (same metric code, same table format).
 

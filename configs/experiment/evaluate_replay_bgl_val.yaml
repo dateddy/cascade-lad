@@ -1,0 +1,27 @@
+# @package _global_
+# S9-7: join the replay of the cascade with the labels of the BGL validation period (D_val+) and
+# report detection, stage 2, registry, damage and explanation (invariant 5(c), D-dd63). The data
+# configs equal prepare_bgl_pilot, so the processed key names D_val+. Give the replay run on the
+# command line: cascade_eval.replay_run=<name>
+defaults:
+  - /gate_baselines: default
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+
+note: evaluate_replay_bgl_val
+split:
+  drop_val_anomalies: false  # same as prepare_bgl_pilot
+
+gate_baselines:
+  period: validation
+  ci_unit: day  # D-76fa
+  ci_metrics: [precision, recall, f1]
+
+cascade_eval:
+  replay_run: ???  # run of replay_bgl_val, under paths.runs_dir
+  top_groups: 5    # leave-one-group-out over the largest groups of equal N(S) (D-76fa)
+  hit_k: [1, 3]
+  paired_against: [routing_only, keyword, no_registry]  # F1 of the main policy minus these
+  confirmation_pair: [k3_a3, k3_a1]  # J, first minus second, on new-template windows (H4)

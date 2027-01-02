@@ -1,0 +1,42 @@
+# Appendix table of RQ4 for the v0.3 cascade (spec 4.7, item F), from stored evaluations.
+# Run: python scripts/registry_table.py
+defaults:
+  - _self_
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+title: "RQ4 of the v0.3 cascade: what confirming a stored verdict changes"
+runs_dir: runs
+index_file: experiments/runs.jsonl  # the stored runs must equal their entry here
+table_file: results/tables/v03_registry.md
+notes:
+  - "Secondary result for the appendix. The method of the thesis is v0.4; v0.3 is its comparison row."
+  - "K is the number of normal verdicts that allow a template, A the number of anomalous verdicts that flag it. Every policy replays the same stored verdicts; no LLM was called for this table."
+  - "The seeds are those of the detector. All of them replay one run of the LLM (D-2dfb), so they are not independent repetitions. A count is one number when the seeds agree, else their range. J is the mean over the seeds, with the lowest lower and the highest upper bound."
+  - "An open template never collected enough verdicts. A template is wrongly allowed when a window that contains it is anomalous, and wrongly flagged when none of its own lines is. A window that a stored state decided wrongly got no LLM call."
+  - "The index records each run from a clean tree. The run folder itself says dirty when the index had a new line or an untracked file lay in the repository."
+
+periods:
+  - {title: "BGL validation", evidence: design, id: E-d7a5, run: 2026-12-25_bgl_cascade_evaluate_val_seed012}
+  - {title: "BGL test", evidence: "test, fourth label read", id: E-0aa8, run: 2026-12-29_bgl_cascade_evaluate_test_llm1_seed012}
+
+controls:
+  routing_only: Routing only (flag every new template)
+  keyword: Keyword
+policies:  # policy -> label, in the order of the rows
+  no_registry: No registry (one verdict per window)
+  k1_a1: K = 1, A = 1
+  k1_a3: K = 1, A = 3
+  k1_a5: K = 1, A = 5
+  k3_a1: K = 3, A = 1
+  k3_a3: K = 3, A = 3 (main)
+  k3_a5: K = 3, A = 5
+  k5_a1: K = 5, A = 1
+  k5_a3: K = 5, A = 3
+  k5_a5: K = 5, A = 5
+  k3_a3_all_open: K = 3, A = 3, verdict counts for every open template
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .

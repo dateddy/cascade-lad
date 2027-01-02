@@ -1,0 +1,30 @@
+# @package _global_
+# S9-1 to S9-7: the cascade replayed over the BGL validation period (D_val+) from the pilot's
+# verdicts, under every policy of the grid. No LLM call and no label.
+# Dataset, parser, split, vocab and model equal gate_baselines_bgl_val.
+defaults:
+  - /gate_baselines: default
+  - /cascade: two_gate
+  - /llm/prompt: v2
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /split: chrono
+  - override /vocab: default
+  - override /model: deeplog
+
+note: replay_bgl_val
+
+model:
+  end_token: false  # fixed windows: their end is artificial (D-a402)
+
+gate_baselines:
+  period: validation
+  source_run: ${paths.runs_dir}/2026-12-22_bgl_deeplog_noend_seed{seed}
+  parsed_key: 32c95664ecf2a847  # full parse, data/parsed/<key>
+  ci_unit: day
+  expected: {n_windows: 902, new_id: 842, widened_only: 60}
+
+cascade_run:  # run names under paths.runs_dir
+  verify_run: 2026-12-25_bgl_verify_pilot_seed0
+  baseline_run: 2026-12-25_bgl_gate_baselines_val_seed012
+  expected_judgements: 902  # verdicts of the verify run; any other count stops the run

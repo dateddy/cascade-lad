@@ -1,0 +1,28 @@
+# @package dataset
+name: thunderbird_160m  # lines 160,000,001 to 170,000,000: the slice of the reference papers
+loader: bgl  # same shape as BGL: one labelled line per row, "-" = normal
+raw_dir: data/raw/thunderbird_160m
+log_file: Thunderbird_160M_170M.log
+grouping:
+  mode: fixed
+  size: 100
+  step: 100
+max_lines: null  # the file already is the 10M-line slice
+# <Label> <Unix> <Date> <Node> <Month> <Day> <Clock> <Location> [<Component>[[<PID>]]:] <Content>
+# As in Loghub, the component is not part of the content; a line without one keeps its whole text.
+# "time" is the Date field: file order is kept within a day, and nothing here needs a finer time.
+line_regex: '^(?P<label>\S+) (?P<unix>\d+) (?P<time>\S+) (?P<node>\S+) (?P<month>\S+) +(?P<day>\d+) (?P<clock>\S+) (?P<location>\S+)(?: (?P<component>[^\s:\[]+)(?:\[\d*\])?:(?= |$))?(?: (?P<content>.*))?$'
+timestamp_format: '%Y.%m.%d'
+normal_label: '-'
+zenodo:
+  record: 8196385
+  filename: Thunderbird.tar.gz
+  member: Thunderbird.log
+  url: https://zenodo.org/api/records/8196385/files/Thunderbird.tar.gz/content
+  md5: 0891b048df2919dc78c99c4428686b44
+download:  # scripts/download_slice.py
+  chunk_bytes: 1048576
+  manifest_file: .manifest.json
+  verify_md5: false
+  slice_start: 160000000  # lines skipped before the slice
+  slice_lines: 10000000

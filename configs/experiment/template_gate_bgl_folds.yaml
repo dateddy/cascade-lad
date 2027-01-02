@@ -1,0 +1,21 @@
+# @package _global_
+# S11-9: gate 2 on 7 rolling folds inside the BGL training period. No label of a validation or test
+# window is kept (limit). Design evidence: the question and the rule were chosen here.
+defaults:
+  - /gate_baselines: default
+  - /template_gate: default
+  - /severity: bgl
+  - /llm@template_gate.models.main: qwen3_5_9b_local
+  - /llm@template_gate.models.second: llama3_1_8b_local
+  - /llm/prompt: template_v1
+  - override /dataset: bgl
+  - override /parser: drain_bgl
+  - override /vocab: default
+
+note: template_gate_bgl_folds
+
+template_gate:
+  name: rolling folds, BGL training period
+  limit: 33235  # = the train share of 47,479 windows
+  folds: {n_parts: 10, n_history: 3}
+  rules: [routing, keyword, severity, none, own_confidence, same_model, two_models, llm_severity, two_models_severity]
