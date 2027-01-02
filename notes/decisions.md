@@ -683,3 +683,7 @@ Why: User 2026-12-29 (decision card). A2' on test is an ablation, not fresh evid
 ## D-2590 · 2026-12-29 · paper · claude/project-thread-bqlbp3
 The paper's claims follow the v0.4 results: on BGL most of the advantage comes from the severity (F1 0.949 alone, 0.972 with the LLM, 0.585 LLM alone); a second LLM is not a reliable substitute where the log has no severity. H1-T, H1-S, H2-T and H4-T keep their wording; their outcomes are added next to them, H2-T and the Thunderbird part of H4-T as failed.
 Why: User 2026-12-29 (approved plan). The old text promised a second model where there is no severity and far fewer LLM calls; the results support neither. Method, data and metrics stay frozen.
+
+## D-aab9 · 2026-12-29 · infra · claude/project-thread-mu7plo
+GitHub Actions runs two jobs, lint (ruff check, ruff format --check) and test (pytest), on every pull request, on Python 3.12 with the versions of uv.lock. main is protected: pull request only, both checks required, no approval required, no bypass, no force push. diff-cover stays in the local vf.
+Why: Nothing checked a pull request on GitHub before; approval is off because the only maintainer cannot approve their own pull request.
